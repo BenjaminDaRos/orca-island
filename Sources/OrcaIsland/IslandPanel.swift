@@ -21,7 +21,7 @@ import OrcaCore
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        cancellable = store.$notch.sink { [weak self] _ in
+        cancellable = store.$notch.combineLatest(store.$onPrimaryScreen).sink { [weak self] _ in
             Task { @MainActor in self?.layout() }
         }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -32,17 +32,19 @@ import OrcaCore
 
     private func layout() {
         if !store.notch { expanded = false }
-        guard store.notch, let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }),
-              let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else {
+        let screens = NSScreen.screens
+        let preferred = store.onPrimaryScreen ? screens.first : screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? screens.first
+        guard store.notch, let screen = preferred else {
             panel.orderOut(nil)
             return
         }
-        let notchWidth = right.minX - left.maxX
-        let top = screen.safeAreaInsets.top
-        let width = expanded ? max(440, notchWidth + 116) : notchWidth + 116
-        let height = expanded ? min(530, screen.frame.height - 60) : top
-        let rect = NSRect(x: (left.maxX + right.minX - width) / 2, y: screen.frame.maxY - height, width: width, height: height)
-        let view = IslandView(store: store, expanded: expanded, notchWidth: notchWidth, top: top) { [weak self] in
+        var notch: CGRect?
+        if screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+            notch = CGRect(x: left.maxX, y: screen.frame.maxY - screen.safeAreaInsets.top,
+                           width: right.minX - left.maxX, height: screen.safeAreaInsets.top)
+        }
+        let geometry = IslandGeometry(screen: screen.frame, visible: screen.visibleFrame, notch: notch, expanded: expanded)
+        let view = IslandView(store: store, expanded: expanded, geometry: geometry) { [weak self] in
             guard let self else { return }
             self.expanded.toggle()
             self.layout()
@@ -50,7 +52,7 @@ import OrcaCore
         let hosting = NSHostingView(rootView: view)
         hosting.safeAreaRegions = []
         panel.contentView = hosting
-        panel.setFrame(rect, display: true)
+        panel.setFrame(geometry.frame, display: true)
         panel.orderFrontRegardless()
     }
 }
@@ -58,18 +60,17 @@ import OrcaCore
 private struct IslandView: View {
     @ObservedObject var store: Store
     let expanded: Bool
-    let notchWidth: CGFloat
-    let top: CGFloat
+    let geometry: IslandGeometry
     let toggle: () -> Void
     var body: some View {
         VStack(spacing: 0) {
             Button(action: toggle) {
                 HStack(spacing: 0) {
                     indicators([.needsInput, .needsApproval, .attention, .error])
-                    Spacer().frame(width: notchWidth)
+                    Spacer().frame(width: geometry.centerWidth)
                     indicators([.working, .completed, .idle, .unknown])
                 }
-                .frame(height: top)
+                .frame(height: geometry.headerHeight)
                 .frame(maxWidth: .infinity)
                 // Cover the display pixels exposed by the hardware notch’s rounded corners.
                 .background(.black, in: .rect(bottomLeadingRadius: expanded ? 0 : 16,
@@ -87,6 +88,9 @@ private struct IslandView: View {
                     .clipShape(.rect(bottomLeadingRadius: 19, bottomTrailingRadius: 19))
             }
         }
+        .clipShape(.rect(topLeadingRadius: geometry.attached ? 0 : 16,
+                         bottomLeadingRadius: 19, bottomTrailingRadius: 19,
+                         topTrailingRadius: geometry.attached ? 0 : 16))
         .preferredColorScheme(.dark)
     }
     func indicators(_ states: [AgentState]) -> some View {

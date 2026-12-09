@@ -27,6 +27,12 @@ extension AgentState {
 struct AgentList: View {
     @ObservedObject var store: Store
     var showNotchToggle = false
+    private var screenPicker: some View {
+        Picker("Écran", selection: $store.onPrimaryScreen) {
+            Text("MacBook (encoche)").tag(false)
+            Text("Écran principal").tag(true)
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -40,6 +46,7 @@ struct AgentList: View {
             if showNotchToggle {
                 Toggle("Afficher Orca Island sur l’écran", isOn: $store.notch)
                     .toggleStyle(.switch)
+                screenPicker
             }
             Text(store.connection).font(.caption).foregroundStyle(store.demo ? .orange : .secondary)
             if let error = store.error { Text(error).font(.caption).foregroundStyle(.red) }
@@ -95,7 +102,11 @@ struct SettingsView: View {
         Form {
             Section("Intégration") {
                 Text(store.connection)
-                Toggle("Afficher la notch", isOn: $store.notch)
+                Toggle("Afficher Orca Island sur l’écran", isOn: $store.notch)
+                Picker("Écran", selection: $store.onPrimaryScreen) {
+                    Text("MacBook (encoche)").tag(false)
+                    Text("Écran principal").tag(true)
+                }
                 Toggle("Mode démonstration (agents fictifs)", isOn: Binding(get: { store.demo }, set: { store.setDemo($0) }))
                 Button("Actualiser") { Task { await store.refresh() } }
             }
@@ -108,7 +119,7 @@ struct SettingsView: View {
                 Toggle("Mode silencieux", isOn: $store.silent)
                 Button("Autoriser les notifications macOS") { store.requestNotifications() }
             }
-        }.formStyle(.grouped).frame(width: 460, height: 420)
+        }.formStyle(.grouped).frame(width: 460, height: 460)
     }
 }
 

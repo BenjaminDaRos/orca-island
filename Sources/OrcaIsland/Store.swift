@@ -16,6 +16,9 @@ import OrcaCore
     @Published var notch = UserDefaults.standard.object(forKey: "notch") as? Bool ?? true {
         didSet { UserDefaults.standard.set(notch, forKey: "notch") }
     }
+    @Published var onPrimaryScreen = UserDefaults.standard.bool(forKey: "onPrimaryScreen") {
+        didSet { UserDefaults.standard.set(onPrimaryScreen, forKey: "onPrimaryScreen") }
+    }
     @AppStorage("notifications") var notifications = true
     @AppStorage("notifyCompleted") var notifyCompleted = true
     @AppStorage("notifyInput") var notifyInput = true

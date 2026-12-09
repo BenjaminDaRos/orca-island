@@ -1,10 +1,12 @@
 import Foundation
+import CoreGraphics
 import OrcaCore
 
 @main struct CoreTests {
     static func main() throws {
         try CoreTests().testEvidence()
         try CoreTests().testNavigation()
+        CoreTests().testIslandGeometry()
         if CommandLine.arguments.contains("--inventory") {
             let data = FileHandle.standardInput.readDataToEndOfFile()
             guard let inventory = try JSONDecoder().decode(Envelope<Inventory>.self, from: data).result else { fatalError("No inventory") }
@@ -27,6 +29,22 @@ import OrcaCore
         checkEqual(try row("waiting", extra: ",\"programStatus\":{\"state\":\"blocked\",\"kind\":\"permission\"}").classification, .needsApproval)
         checkEqual(try row("blocked", extra: ",\"programStatus\":{\"state\":\"blocked\",\"kind\":\"question\"}").classification, .needsInput)
         checkEqual(try row("working", extra: ",\"activity\":{\"status\":\"unverifiable\"}").classification, .unknown)
+    }
+    func testIslandGeometry() {
+        let external = CGRect(x: 0, y: 0, width: 3440, height: 1440)
+        let visible = CGRect(x: 0, y: 0, width: 3440, height: 1415)
+        let floating = IslandGeometry(screen: external, visible: visible, notch: nil, expanded: false)
+        checkEqual(floating.frame.midX, 1720)
+        checkEqual(floating.frame.maxY, 1407)
+        checkEqual(floating.frame.height, 32)
+        precondition(!floating.attached)
+        let laptop = CGRect(x: -1470, y: -739, width: 1470, height: 956)
+        let notch = CGRect(x: -824, y: 185, width: 179, height: 32)
+        let attached = IslandGeometry(screen: laptop, visible: laptop, notch: notch, expanded: false)
+        checkEqual(attached.frame.midX, notch.midX)
+        checkEqual(attached.frame.maxY, laptop.maxY)
+        checkEqual(attached.frame.width, 295)
+        precondition(attached.attached)
     }
     func testNavigation() throws {
         let agent = Agent(session: "session", pane: "tab:leaf", workspaceID: "workspace", title: "A", project: "P", workspace: "W", state: .working, since: Date())

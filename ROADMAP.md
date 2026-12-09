@@ -18,7 +18,8 @@
 
 ## Phase 3 — Notch
 - [x] Première interface compacte/déployée, palette, groupes, écran à encoche et fallback barre de menus.
-- [ ] Survol, épinglage, animations respectant réduire les animations, choix d'écran, ajustement des dimensions.
+- [x] Choix de l'écran : MacBook avec encoche ou écran principal, avec mode flottant sans encoche.
+- [ ] Survol, épinglage, animations respectant réduire les animations, ajustement des dimensions.
 
 ## Phase 4 — Avancé
 - [ ] Passerelle événementielle plugin ou ajout upstream (installation avec accord).
