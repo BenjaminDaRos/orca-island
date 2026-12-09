@@ -37,7 +37,7 @@ import OrcaCore
             return
         }
         let notchWidth = right.minX - left.maxX
-        let top = max(24, screen.safeAreaInsets.top)
+        let top = screen.safeAreaInsets.top
         let width = expanded ? max(440, notchWidth + 116) : notchWidth + 116
         let height = expanded ? min(530, screen.frame.height - 60) : top
         let rect = NSRect(x: (left.maxX + right.minX - width) / 2, y: screen.frame.maxY - height, width: width, height: height)
@@ -46,7 +46,9 @@ import OrcaCore
             self.expanded.toggle()
             self.layout()
         }
-        panel.contentView = NSHostingView(rootView: view)
+        let hosting = NSHostingView(rootView: view)
+        hosting.safeAreaRegions = []
+        panel.contentView = hosting
         panel.setFrame(rect, display: true)
         panel.orderFrontRegardless()
     }
@@ -63,11 +65,18 @@ private struct IslandView: View {
             Button(action: toggle) {
                 HStack(spacing: 0) {
                     indicators([.needsInput, .needsApproval, .attention, .error])
+                        .frame(height: top)
+                        .background(.black, in: .rect(bottomLeadingRadius: expanded ? 0 : 16))
                     Spacer().frame(width: notchWidth)
                     indicators([.working, .completed, .idle, .unknown])
+                        .frame(height: top)
+                        .background(.black, in: .rect(bottomTrailingRadius: expanded ? 0 : 16))
                 }
                 .frame(height: top)
                 .frame(maxWidth: .infinity)
+                .background(alignment: .center) {
+                    if expanded { Color.black }
+                }
                 .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(expanded ? "Replier Orca Island" : "Déployer Orca Island")
             if expanded {
@@ -75,7 +84,12 @@ private struct IslandView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(red: 0.067, green: 0.067, blue: 0.067), in: .rect(bottomLeadingRadius: 19, bottomTrailingRadius: 19))
+        .background {
+            if expanded {
+                Color(red: 0.067, green: 0.067, blue: 0.067)
+                    .clipShape(.rect(bottomLeadingRadius: 19, bottomTrailingRadius: 19))
+            }
+        }
         .preferredColorScheme(.dark)
     }
     func indicators(_ states: [AgentState]) -> some View {
