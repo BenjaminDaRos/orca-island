@@ -65,18 +65,14 @@ private struct IslandView: View {
             Button(action: toggle) {
                 HStack(spacing: 0) {
                     indicators([.needsInput, .needsApproval, .attention, .error])
-                        .frame(height: top)
-                        .background(.black, in: .rect(bottomLeadingRadius: expanded ? 0 : 16))
                     Spacer().frame(width: notchWidth)
                     indicators([.working, .completed, .idle, .unknown])
-                        .frame(height: top)
-                        .background(.black, in: .rect(bottomTrailingRadius: expanded ? 0 : 16))
                 }
                 .frame(height: top)
                 .frame(maxWidth: .infinity)
-                .background(alignment: .center) {
-                    if expanded { Color.black }
-                }
+                // Cover the display pixels exposed by the hardware notch’s rounded corners.
+                .background(.black, in: .rect(bottomLeadingRadius: expanded ? 0 : 16,
+                                              bottomTrailingRadius: expanded ? 0 : 16))
                 .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(expanded ? "Replier Orca Island" : "Déployer Orca Island")
             if expanded {
