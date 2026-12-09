@@ -25,6 +25,6 @@ Aucun service distant, pas d'accès aux fichiers de conversation, pas de télém
 
 ## État de la version
 La plateforme terminal est validée au niveau CLI (inventaire et navigation aller-retour entre workspaces).
-Le panneau utilise la géométrie native de l’écran et des indicateurs compacts ; clic pour déployer/replier. Le menu et les réglages permettent de choisir le MacBook avec encoche ou l’écran principal macOS. Sur un écran sans encoche, l’Island flotte sous la barre de menus.
+Le panneau utilise la géométrie native de l’écran et des indicateurs compacts ; clic pour déployer/replier. Le menu et les réglages permettent de choisir le MacBook avec encoche ou l’écran principal macOS. Sur un écran sans encoche, l’Island se place au centre du bord supérieur de l’écran.
 La mise à jour s'effectue toutes les 5 secondes si connecté (15 secondes en cas d'échec), sans polling concurrent. La future passerelle événementielle Orca remplacera ce compromis après validation et consentement.
 Les fonctionnalités avancées (Chat natif, réponses, approbations directes, hover/pin, sons personnalisés, démarrage automatique, optimisation longue durée) restent sur la roadmap. Ne pas considérer cette version comme une intégration exhaustive.

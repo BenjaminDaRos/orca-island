@@ -88,9 +88,6 @@ private struct IslandView: View {
                     .clipShape(.rect(bottomLeadingRadius: 19, bottomTrailingRadius: 19))
             }
         }
-        .clipShape(.rect(topLeadingRadius: geometry.attached ? 0 : 16,
-                         bottomLeadingRadius: 19, bottomTrailingRadius: 19,
-                         topTrailingRadius: geometry.attached ? 0 : 16))
         .preferredColorScheme(.dark)
     }
     func indicators(_ states: [AgentState]) -> some View {
