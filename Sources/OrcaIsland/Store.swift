@@ -12,6 +12,9 @@ import OrcaCore
     @Published var lastNavigation: String?
     @Published var demo = false
     @Published var navigationInProgress = false
+    @Published var collapsedProjects = Set(UserDefaults.standard.stringArray(forKey: "collapsedProjects") ?? []) {
+        didSet { UserDefaults.standard.set(collapsedProjects.sorted(), forKey: "collapsedProjects") }
+    }
     @AppStorage("silent") var silent = false
     @Published var notch = UserDefaults.standard.object(forKey: "notch") as? Bool ?? true {
         didSet { UserDefaults.standard.set(notch, forKey: "notch") }

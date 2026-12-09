@@ -56,31 +56,64 @@ struct AgentList: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        ForEach(AgentState.allCases, id: \.self) { state in
-                            let rows = store.agents.filter { $0.state == state }
-                            if !rows.isEmpty {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text(state.rawValue.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
-                                    ForEach(rows) { agent in
-                                        Button { Task { await store.navigate(agent) } } label: {
-                                            HStack(spacing: 10) {
-                                                Image(systemName: state.icon).foregroundStyle(state.color).frame(width: 22)
-                                                VStack(alignment: .leading, spacing: 4) {
-                                                    Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                                                    Text(agent.project + " · " + agent.workspace).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                                    if let detail = agent.detail {
-                                                        Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                                                    }
-                                                }
-                                                Spacer(minLength: 8)
-                                                if store.unread[agent.id] != nil { Circle().fill(state.color).frame(width: 6, height: 6) }
-                                                Text(agent.since, style: .relative).font(.caption2).foregroundStyle(.secondary)
-                                                Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
-                                            }
-                                            .padding(8).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-                                        }.buttonStyle(.plain).disabled(store.navigationInProgress).accessibilityHint("Ouvrir cette conversation dans Orca")
-                                    }
+                        let projects = Dictionary(grouping: store.agents, by: \.project)
+                        ForEach(projects.keys.sorted(), id: \.self) { project in
+                            let agents = projects[project] ?? []
+                            DisclosureGroup(isExpanded: Binding(
+                                get: { !store.collapsedProjects.contains(project) },
+                                set: { expanded in
+                                    if expanded { store.collapsedProjects.remove(project) }
+                                    else { store.collapsedProjects.insert(project) }
                                 }
+                            )) {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    ForEach(AgentState.allCases, id: \.self) { state in
+                                        let rows = agents.filter { $0.state == state }
+                                        if !rows.isEmpty {
+                                            VStack(alignment: .leading, spacing: 8) {
+                                                Text(state.rawValue.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
+                                                ForEach(rows) { agent in
+                                                    Button { Task { await store.navigate(agent) } } label: {
+                                                        HStack(spacing: 10) {
+                                                            Image(systemName: state.icon).foregroundStyle(state.color).frame(width: 22)
+                                                            VStack(alignment: .leading, spacing: 4) {
+                                                                Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                                                                Text(agent.workspace).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                                                if let detail = agent.detail {
+                                                                    Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                                                                }
+                                                            }
+                                                            Spacer(minLength: 8)
+                                                            if store.unread[agent.id] != nil { Circle().fill(state.color).frame(width: 6, height: 6) }
+                                                            Text(agent.since, style: .relative).font(.caption2).foregroundStyle(.secondary)
+                                                            Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                                                        }
+                                                        .padding(8).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                                                    }.buttonStyle(.plain).disabled(store.navigationInProgress).accessibilityHint("Ouvrir cette conversation dans Orca")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }.padding(.top, 8)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "folder.fill").foregroundStyle(.secondary)
+                                    Text(project).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text("\(agents.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    Spacer()
+                                    let needsYou = agents.filter { $0.state.needsPerson }.count
+                                    if needsYou > 0 {
+                                        Label("\(needsYou)", systemImage: "exclamationmark.bubble.fill")
+                                            .foregroundStyle(AgentState.attention.color)
+                                            .accessibilityLabel("\(needsYou) nécessitent une intervention")
+                                    }
+                                    let unread = agents.filter { store.unread[$0.id] != nil }.count
+                                    if unread > 0 {
+                                        Label("\(unread)", systemImage: "circle.fill")
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityLabel("\(unread) non lus")
+                                    }
+                                }.font(.caption.monospacedDigit())
                             }
                         }
                     }
