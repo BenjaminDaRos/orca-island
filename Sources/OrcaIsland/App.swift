@@ -26,6 +26,7 @@ extension AgentState {
 
 struct AgentList: View {
     @ObservedObject var store: Store
+    var showNotchToggle = false
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -35,6 +36,10 @@ struct AgentList: View {
                 Spacer()
                 Button { store.showSettings() } label: { Image(systemName: "gearshape") }
                     .buttonStyle(.plain).accessibilityLabel("Réglages")
+            }
+            if showNotchToggle {
+                Toggle("Afficher Orca Island sur l’écran", isOn: $store.notch)
+                    .toggleStyle(.switch)
             }
             Text(store.connection).font(.caption).foregroundStyle(store.demo ? .orange : .secondary)
             if let error = store.error { Text(error).font(.caption).foregroundStyle(.red) }
@@ -112,7 +117,7 @@ struct SettingsView: View {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     var body: some Scene {
         MenuBarExtra {
-            AgentList(store: store)
+            AgentList(store: store, showNotchToggle: true)
         } label: {
             Label("\(store.working) · \(store.attention) · \(store.pending)", systemImage: store.attention > 0 || store.pending > 0 ? "exclamationmark.bubble.fill" : "waveform.path")
 

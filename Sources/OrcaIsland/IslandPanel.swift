@@ -31,6 +31,7 @@ import OrcaCore
     }
 
     private func layout() {
+        if !store.notch { expanded = false }
         guard store.notch, let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }),
               let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else {
             panel.orderOut(nil)
