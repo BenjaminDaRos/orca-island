@@ -47,8 +47,8 @@ private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true }
             self.handle(key)
             return nil
         }
-        // shortcut: fixed ⌃⌥O (kVK_ANSI_O, control+option); make it a setting if it clashes with another app.
-        Hotkey.register(keyCode: 31, modifiers: Int(controlKey | optionKey)) { [weak self] in self?.toggleFromKeyboard() }
+        // shortcut: fixed ⌘⇧O (kVK_ANSI_O, command+shift); make it a setting if it clashes with another app.
+        Hotkey.register(keyCode: 31, modifiers: Int(cmdKey | shiftKey)) { [weak self] in self?.toggleFromKeyboard() }
         layout()
     }
 

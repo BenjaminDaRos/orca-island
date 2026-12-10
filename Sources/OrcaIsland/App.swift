@@ -183,7 +183,7 @@ struct SettingsView: View {
                 Toggle("Demande de validation", isOn: $store.notifyApproval)
                 Toggle("Erreur", isOn: $store.notifyError)
                 Toggle("Mode silencieux", isOn: $store.silent)
-                Text("Raccourci clavier : ⌃⌥O ouvre Orca Island ; ←/→ change de type, ↑/↓ choisit, ⏎ ouvre, ⌫ marque comme traité, ⎋ replie.").font(.caption).foregroundStyle(.secondary)
+                Text("Raccourci clavier : ⌘⇧O ouvre Orca Island ; ←/→ change de type, ↑/↓ choisit, ⏎ ouvre, ⌫ marque comme traité, ⎋ replie.").font(.caption).foregroundStyle(.secondary)
                 Button("Autoriser les notifications macOS") { store.requestNotifications() }
             }
         }.formStyle(.grouped).frame(width: 460, height: 460)
