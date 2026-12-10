@@ -40,6 +40,18 @@ public func asksQuestion(_ message: String?) -> Bool {
     return (message ?? "").replacing(signature, with: "").trimmingCharacters(in: .whitespacesAndNewlines).suffix(500).contains("?")
 }
 
+/// Which tool runs the agent, to show its own icon in the bar.
+public enum AgentKind: String, Sendable {
+    case claude, codex, other
+    public init(_ type: String?) { self = AgentKind(rawValue: type ?? "") ?? .other }
+}
+
+/// The kind of the most urgent agent among those that need me: it gives its icon to the agents chip.
+public func leadKind(of agents: [Agent]) -> AgentKind? {
+    let urgency: [AgentState] = [.needsApproval, .needsInput, .attention, .error]
+    return urgency.lazy.compactMap { state in agents.first { $0.state == state }?.kind }.first
+}
+
 public struct Agent: Identifiable, Equatable, Sendable {
     public let session: String?
     public let pane: String
@@ -50,15 +62,18 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public var state: AgentState
     public let since: Date
     public let detail: String?
+    public let kind: AgentKind
+    /// What a notification is about: someone is asked something, it failed, or an event is still unread.
+    public func isNotified(unread: Bool) -> Bool { state.needsPerson || state == .error || unread }
     public var id: String { "\(session ?? "-")/\(workspaceID)/\(pane)" }
     public var eventID: String { "\(id)/\(state.rawValue)/\(since.timeIntervalSince1970)" }
     public var isChat: Bool { pane.hasPrefix("structured-agent-session-") }
 
     public init(session: String?, pane: String, workspaceID: String, title: String, project: String,
-                workspace: String, state: AgentState, since: Date, detail: String? = nil) {
+                workspace: String, state: AgentState, since: Date, detail: String? = nil, kind: AgentKind = .other) {
         self.session = session; self.pane = pane; self.workspaceID = workspaceID
         self.title = title; self.project = project; self.workspace = workspace
-        self.state = state; self.since = since; self.detail = detail
+        self.state = state; self.since = since; self.detail = detail; self.kind = kind
     }
 }
 
@@ -76,7 +91,7 @@ public struct Inventory: Decodable, Sendable {
                       title: row.conversationName ?? row.activity?.title ?? row.displayName ?? row.taskTitle ?? row.agentType?.capitalized ?? "Agent",
                       project: workspace.repo, workspace: workspace.displayName,
                       state: row.classification, since: Date(timeIntervalSince1970: row.stateStartedAt / 1000),
-                      detail: row.programStatus?.message ?? row.toolName)
+                      detail: row.programStatus?.message ?? row.toolName, kind: AgentKind(row.agentType))
             }
         }
     }
