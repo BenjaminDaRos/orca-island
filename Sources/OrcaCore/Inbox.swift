@@ -4,6 +4,8 @@ import Foundation
 public struct InboxItem: Decodable, Equatable, Identifiable, Sendable {
     public let kind, title, message, at: String
     public let link, worktree: String?
+    public let channelId, threadTs: String?
+    enum CodingKeys: String, CodingKey { case kind, title, message, at, link, worktree, channelId = "channel_id", threadTs = "thread_ts" }
     public var id: String { Inbox.id(kind: kind, at: at, title: title, message: message) }
 }
 
@@ -18,6 +20,17 @@ extension InboxItem {
         let raw = link ?? worktree ?? ""
         if raw.hasPrefix("https://"), let url = URL(string: raw) { return .url(url) }
         return raw.isEmpty ? nil : .worktree(raw)
+    }
+}
+
+extension InboxItem {
+    /// The exact Slack conversation: the thread when the entry has one, else the channel. The workspace comes from the stored link.
+    /// shortcut: relies on the stored link for the workspace host, no team id lookup; upgrade if a link ever lacks the host.
+    public var slackURL: URL? {
+        guard let channelId, !channelId.isEmpty, let host = link.flatMap(URL.init(string:))?.host else { return link.flatMap(URL.init(string:)) }
+        var url = "https://\(host)/archives/\(channelId)"
+        if let ts = threadTs, !ts.isEmpty { url += "/p\(ts.replacingOccurrences(of: ".", with: ""))?thread_ts=\(ts)&cid=\(channelId)" }
+        return URL(string: url)
     }
 }
 

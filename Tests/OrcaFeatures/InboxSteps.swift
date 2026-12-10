@@ -38,4 +38,12 @@ func registerInboxSteps(_ s: Steps) {
 
 func registerSlackSteps(_ s: Steps) {
     registerInboxSteps(s)
+    // The stored link points at the channel; the island rebuilds the exact thread from channel_id and thread_ts.
+    s.on(#"the inbox holds a slack entry "([^"]*)" in channel "(.*)" thread "(.*)""#) { w, g in
+        w.inboxEntries.append(["kind": "slack", "title": "Slack", "message": g[0], "at": "2026-12-10 09:\(10 + w.inboxEntries.count)", "link": "https://ws.slack.com/archives/Cdraft", "channel_id": g[1], "thread_ts": g[2]])
+        try JSONSerialization.data(withJSONObject: w.inboxEntries).write(to: w.inboxFile)
+    }
+    s.on(#"opening "(.*)" in Slack goes to "(.*)""#) { w, g in
+        try check(Inbox.read(w.inboxFile).first { $0.message == g[0] }?.slackURL?.absoluteString, g[1], "slack url")
+    }
 }
