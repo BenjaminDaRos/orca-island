@@ -56,9 +56,9 @@ struct AgentList: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        let projects = Dictionary(grouping: shownAgents, by: \.project)
-                        ForEach(projects.keys.sorted(), id: \.self) { project in
-                            let agents = projects[project] ?? []
+                        ForEach(ConversationProject.ordered(from: shownAgents)) { group in
+                            let project = group.id
+                            let agents = group.agents
                             DisclosureGroup(isExpanded: Binding(
                                 get: { !store.collapsedProjects.contains(project) },
                                 set: { expanded in
@@ -67,32 +67,26 @@ struct AgentList: View {
                                 }
                             )) {
                                 VStack(alignment: .leading, spacing: 12) {
-                                    ForEach(AgentState.allCases, id: \.self) { state in
-                                        let rows = agents.filter { $0.state == state }
-                                        if !rows.isEmpty {
-                                            VStack(alignment: .leading, spacing: 8) {
-                                                Text(state.rawValue.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
-                                                ForEach(rows) { agent in
-                                                    Button { Task { await store.navigate(agent) } } label: {
-                                                        HStack(spacing: 10) {
-                                                            Image(systemName: state.icon).foregroundStyle(state.color).frame(width: 22)
-                                                            VStack(alignment: .leading, spacing: 4) {
-                                                                Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                                                                Text(agent.workspace).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                                                if let detail = agent.detail {
-                                                                    Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                                                                }
-                                                            }
-                                                            Spacer(minLength: 8)
-                                                            if store.unread[agent.id] != nil { Circle().fill(state.color).frame(width: 6, height: 6) }
-                                                            Text(agent.since, style: .relative).font(.caption2).foregroundStyle(.secondary)
-                                                            Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
-                                                        }
-                                                        .padding(8).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-                                                    }.buttonStyle(.plain).disabled(store.navigationInProgress).accessibilityHint("Ouvrir cette conversation dans Orca")
+                                    ForEach(agents) { agent in
+                                        let state = agent.state
+                                        Button { Task { await store.navigate(agent) } } label: {
+                                            HStack(spacing: 10) {
+                                                Image(systemName: state.icon).foregroundStyle(state.color).frame(width: 22)
+                                                VStack(alignment: .leading, spacing: 4) {
+                                                    Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                                                    Text(agent.workspace).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                                    Text(state.rawValue).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
+                                                    if let detail = agent.detail {
+                                                        Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                                                    }
                                                 }
+                                                Spacer(minLength: 8)
+                                                if store.unread[agent.id] != nil { Circle().fill(state.color).frame(width: 6, height: 6) }
+                                                Text(agent.lastActivity, style: .relative).font(.caption2).foregroundStyle(.secondary)
+                                                Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
                                             }
-                                        }
+                                            .padding(8).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                                        }.buttonStyle(.plain).disabled(store.navigationInProgress).accessibilityHint("Ouvrir cette conversation dans Orca")
                                     }
                                 }.padding(.top, 8)
                             } label: {

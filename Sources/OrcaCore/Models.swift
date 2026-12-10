@@ -61,6 +61,7 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public let workspace: String
     public var state: AgentState
     public let since: Date
+    public let lastActivity: Date
     public let detail: String?
     public let kind: AgentKind
     /// What a notification is about: someone is asked something, it failed, or an event is still unread.
@@ -70,10 +71,10 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public var isChat: Bool { pane.hasPrefix("structured-agent-session-") }
 
     public init(session: String?, pane: String, workspaceID: String, title: String, project: String,
-                workspace: String, state: AgentState, since: Date, detail: String? = nil, kind: AgentKind = .other) {
+                workspace: String, state: AgentState, since: Date, detail: String? = nil, kind: AgentKind = .other, lastActivity: Date? = nil) {
         self.session = session; self.pane = pane; self.workspaceID = workspaceID
         self.title = title; self.project = project; self.workspace = workspace
-        self.state = state; self.since = since; self.detail = detail; self.kind = kind
+        self.state = state; self.since = since; self.lastActivity = max(since, lastActivity ?? since); self.detail = detail; self.kind = kind
     }
 }
 
@@ -91,7 +92,8 @@ public struct Inventory: Decodable, Sendable {
                       title: row.conversationName ?? row.activity?.title ?? row.displayName ?? row.taskTitle ?? row.agentType?.capitalized ?? "Agent",
                       project: workspace.repo, workspace: workspace.displayName,
                       state: row.classification, since: Date(timeIntervalSince1970: row.stateStartedAt / 1000),
-                      detail: row.programStatus?.message ?? row.toolName, kind: AgentKind(row.agentType))
+                      detail: row.programStatus?.message ?? row.toolName, kind: AgentKind(row.agentType),
+                      lastActivity: row.updatedAt.map { Date(timeIntervalSince1970: $0 / 1000) })
             }
         }
     }
@@ -105,6 +107,7 @@ public struct Row: Decodable, Sendable {
     let paneKey, state: String
     let orcaSessionId, agentType, conversationName, displayName, taskTitle, toolName, lastAssistantMessage: String?
     let stateStartedAt: Double
+    let updatedAt: Double?
     let mainAgent: Outcome?
     let activity: Activity?
     let programStatus: Program?
