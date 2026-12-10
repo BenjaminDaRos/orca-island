@@ -176,6 +176,13 @@ struct SettingsView: View {
                 Toggle("Mode démonstration (agents fictifs)", isOn: Binding(get: { store.demo }, set: { store.setDemo($0) }))
                 Button("Actualiser") { Task { await store.refresh() } }
             }
+            Section("Projets affichés") {
+                ForEach(store.knownProjects, id: \.self) { project in
+                    Toggle(project, isOn: Binding(
+                        get: { !store.hiddenProjects.contains(project) },
+                        set: { if $0 { store.hiddenProjects.remove(project) } else { store.hiddenProjects.insert(project) } }))
+                }
+            }
             Section("Notifications") {
                 Toggle("Notifications système", isOn: $store.notifications)
                 Toggle("Fin de tâche", isOn: $store.notifyCompleted)
@@ -186,7 +193,7 @@ struct SettingsView: View {
                 Text("Raccourci clavier : ⌘⇧O ouvre Orca Island ; ←/→ change de type, ↑/↓ choisit, ⏎ ouvre, ⌫ marque comme traité, ⎋ replie.").font(.caption).foregroundStyle(.secondary)
                 Button("Autoriser les notifications macOS") { store.requestNotifications() }
             }
-        }.formStyle(.grouped).frame(width: 460, height: 460)
+        }.formStyle(.grouped).frame(width: 460, height: 560)
     }
 }
 

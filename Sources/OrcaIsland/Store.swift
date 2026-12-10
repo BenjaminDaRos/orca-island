@@ -16,6 +16,16 @@ import OrcaCore
     @Published var collapsedProjects = Set(UserDefaults.standard.stringArray(forKey: "collapsedProjects") ?? []) {
         didSet { UserDefaults.standard.set(collapsedProjects.sorted(), forKey: "collapsedProjects") }
     }
+    /// Projects the user turned off; empty (the default) means every project shows.
+    @Published var hiddenProjects = Set(UserDefaults.standard.stringArray(forKey: "hiddenProjects") ?? []) {
+        didSet {
+            UserDefaults.standard.set(hiddenProjects.sorted(), forKey: "hiddenProjects")
+            agents = visibleAgents(fetched, hiding: hiddenProjects)
+        }
+    }
+    /// Every project Orca reports (plus hidden ones, so they can be turned back on), for the settings list.
+    var knownProjects: [String] { Set(fetched.map(\.project)).union(hiddenProjects).sorted() }
+    private var fetched: [Agent] = []
     @AppStorage("silent") var silent = false
     @Published var notch = UserDefaults.standard.object(forKey: "notch") as? Bool ?? true {
         didSet { UserDefaults.standard.set(notch, forKey: "notch") }
@@ -129,6 +139,8 @@ import OrcaCore
 
     private func accept(_ next: [Agent]) {
         let old = lastEvents
+        fetched = next
+        let next = visibleAgents(next, hiding: hiddenProjects)
         for agent in next where agent.state.important {
             if old[agent.id] != agent.eventID {
                 let shouldNotify = initialized || agent.state.needsPerson
@@ -139,7 +151,7 @@ import OrcaCore
             }
         }
         agents = next
-        lastEvents = Dictionary(next.map { ($0.id, $0.eventID) }, uniquingKeysWith: { first, _ in first })
+        lastEvents = Dictionary(fetched.map { ($0.id, $0.eventID) }, uniquingKeysWith: { first, _ in first })
         initialized = true
         persist()
     }
