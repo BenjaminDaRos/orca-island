@@ -13,7 +13,7 @@ open "dist/Orca Island.app"
 ```
 L'application est signée ad hoc pour usage local. Aucun changement n'est apporté à Orca ou à Codex. L'icône se trouve dans la barre de menus (pas dans le Dock). Dans les réglages, autoriser les notifications si souhaité ; le mode démonstration est clairement identifié et ne contacte pas Orca.
 
-La navigation passe par le CLI officiel : elle n'est confirmée que si Orca accuse réception du retour vers la pane et si macOS permet d'activer Orca. Les Chat natifs et les panes endormies ne sont pas encore navigables ; l'application indique l'échec sans acquitter l'alerte.
+La navigation passe par le CLI officiel : elle n'est confirmée que si Orca accuse réception du retour vers la pane et si macOS permet d'activer Orca. Les Chat natifs et les panes endormies ne sont pas encore navigables ; l'application indique que l'ouverture exacte n'est pas confirmée. Les conversations non lues sont signalées en orange dans la liste et par un compteur pulsant dans la barre compacte (immobile si macOS réduit les animations). Sélectionner une conversation l'acquitte localement, indépendamment du résultat de la navigation ; une nouvelle fin de tâche la signale de nouveau.
 
 ## Installer sur ce Mac
 ```sh

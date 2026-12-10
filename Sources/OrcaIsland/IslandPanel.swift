@@ -132,8 +132,11 @@ private struct IslandView: View {
                     }
                 }.frame(width: geometry.wing)
                 Button { toggle(nil) } label: { Color.clear.frame(width: geometry.centerWidth).contentShape(Rectangle()) }.buttonStyle(.plain)
-                Button { toggle(nil) } label: { indicators([.working, .completed, .idle, .unknown]).frame(width: geometry.wing).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel(expanded ? "Replier Orca Island" : "Déployer Orca Island")
+                Button { toggle(nil) } label: { HStack(spacing: 12 * scale) {
+                    indicators([.working, .completed, .idle, .unknown])
+                    if store.pending > 0 { UnreadBadge(count: store.pending, scale: scale) }
+                }.frame(width: geometry.wing).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("\(expanded ? "Replier" : "Déployer") Orca Island, \(store.pending) non lues")
             }
             .frame(height: geometry.headerHeight)
             .frame(maxWidth: .infinity)
@@ -184,10 +187,24 @@ private struct IslandView: View {
             else { Circle().fill(color).frame(width: 10 * scale, height: 10 * scale) }
             Text("\(matching.count)").font(.system(size: 15 * scale, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.white)
-            if matching.contains(where: { store.unread[$0.id] != nil }) {
-                Circle().fill(.white).frame(width: 5 * scale, height: 5 * scale)
-            }
         }.frame(width: symbol == nil ? nil : geometry.chipWidth)
         .accessibilityLabel("\(matching.count) agents")
+    }
+}
+
+/// Only the dot pulses: the number stays legible, including during the animation.
+private struct UnreadBadge: View {
+    let count: Int
+    let scale: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        HStack(spacing: 4 * scale) {
+            Image(systemName: "circle.fill")
+                .font(.system(size: 10 * scale))
+                .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+            Text("\(count)").font(.system(size: 15 * scale, weight: .semibold, design: .monospaced))
+        }
+        .foregroundStyle(.orange)
+        .accessibilityLabel("\(count) conversations non lues")
     }
 }

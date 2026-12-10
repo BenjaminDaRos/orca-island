@@ -1,0 +1,28 @@
+/// Local acknowledgement of an Orca event, independent of whether navigation succeeded.
+public enum UnreadEvents {
+    public static func contains(_ agent: Agent, in unread: [String: String]) -> Bool {
+        unread[agent.id] == agent.eventID
+    }
+
+    /// Keep only current events; repeated polls (including after a restart) cannot resurrect a read event.
+    public static func updated(_ unread: [String: String], previous: [String: String],
+                               agents: [Agent], initialized: Bool) -> [String: String] {
+        var result: [String: String] = [:]
+        for agent in agents where agent.state.important {
+            if contains(agent, in: unread) ||
+                (previous[agent.id] != agent.eventID &&
+                 (initialized || previous[agent.id] != nil || agent.sourceUnread || agent.state.needsPerson)) {
+                result[agent.id] = agent.eventID
+            }
+        }
+        return result
+    }
+
+    public static func acknowledge(_ unread: inout [String: String], agentID: String, eventID: String?) {
+        if unread[agentID] == eventID { unread.removeValue(forKey: agentID) }
+    }
+
+    public static func count(in agents: [Agent], unread: [String: String]) -> Int {
+        agents.filter { contains($0, in: unread) }.count
+    }
+}

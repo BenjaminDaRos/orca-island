@@ -64,6 +64,7 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public let lastActivity: Date
     public let detail: String?
     public let kind: AgentKind
+    public let sourceUnread: Bool
     /// What a notification is about: someone is asked something, it failed, or an event is still unread.
     public func isNotified(unread: Bool) -> Bool { state.needsPerson || state == .error || unread }
     public var id: String { "\(session ?? "-")/\(workspaceID)/\(pane)" }
@@ -71,10 +72,10 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public var isChat: Bool { pane.hasPrefix("structured-agent-session-") }
 
     public init(session: String?, pane: String, workspaceID: String, title: String, project: String,
-                workspace: String, state: AgentState, since: Date, detail: String? = nil, kind: AgentKind = .other, lastActivity: Date? = nil) {
+                workspace: String, state: AgentState, since: Date, detail: String? = nil, kind: AgentKind = .other, lastActivity: Date? = nil, sourceUnread: Bool = false) {
         self.session = session; self.pane = pane; self.workspaceID = workspaceID
         self.title = title; self.project = project; self.workspace = workspace
-        self.state = state; self.since = since; self.lastActivity = max(since, lastActivity ?? since); self.detail = detail; self.kind = kind
+        self.state = state; self.since = since; self.lastActivity = max(since, lastActivity ?? since); self.detail = detail; self.kind = kind; self.sourceUnread = sourceUnread
     }
 }
 
@@ -93,7 +94,8 @@ public struct Inventory: Decodable, Sendable {
                       project: workspace.repo, workspace: workspace.displayName,
                       state: row.classification, since: Date(timeIntervalSince1970: row.stateStartedAt / 1000),
                       detail: row.programStatus?.message ?? row.toolName, kind: AgentKind(row.agentType),
-                      lastActivity: row.updatedAt.map { Date(timeIntervalSince1970: $0 / 1000) })
+                      lastActivity: row.updatedAt.map { Date(timeIntervalSince1970: $0 / 1000) },
+                      sourceUnread: row.activity?.unread == true)
             }
         }
     }

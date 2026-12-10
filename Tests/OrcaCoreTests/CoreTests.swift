@@ -7,6 +7,7 @@ import OrcaCore
         try CoreTests().testEvidence()
         try CoreTests().testNavigation()
         CoreTests().testIslandGeometry()
+        try CoreTests().testUnreadEvents()
         try CoreTests().testConversationOrder()
         if CommandLine.arguments.contains("--inventory") {
             let data = FileHandle.standardInput.readDataToEndOfFile()
@@ -78,6 +79,45 @@ import OrcaCore
         checkEqual(inventory.agents[1].lastActivity, inventory.agents[1].since)
         checkEqual(ConversationProject.ordered(from: inventory.agents).map(\.id), ["Z", "A"])
 
+    }
+    func testUnreadEvents() throws {
+        func agent(_ session: String, _ state: AgentState, _ time: Double, sourceUnread: Bool = false) -> Agent {
+            Agent(session: session, pane: "tab:leaf", workspaceID: "project", title: "Fictitious",
+                  project: "project", workspace: "main", state: state,
+                  since: Date(timeIntervalSince1970: time), sourceUnread: sourceUnread)
+        }
+        let working = agent("a", .working, 1)
+        let done = agent("a", .completed, 2)
+        let other = agent("b", .completed, 2, sourceUnread: true)
+        let old = [working.id: working.eventID]
+        var unread = UnreadEvents.updated([:], previous: old, agents: [done, other], initialized: true)
+        checkEqual(UnreadEvents.count(in: [done, other], unread: unread), 2)
+        checkEqual(UnreadEvents.count(in: [other], unread: unread), 1) // hidden project excluded by caller
+        let seen = [done.id: done.eventID, other.id: other.eventID]
+        UnreadEvents.acknowledge(&unread, agentID: done.id, eventID: done.eventID)
+        checkEqual(UnreadEvents.count(in: [done, other], unread: unread), 1)
+        // Repeated polls and restarts keep local acknowledgement even if Orca still reports unread.
+        UnreadEvents.acknowledge(&unread, agentID: other.id, eventID: other.eventID)
+        for initialized in [true, false] {
+            checkEqual(UnreadEvents.updated(unread, previous: seen, agents: [done, other], initialized: initialized), [:])
+        }
+        // First launch uses Orca evidence rather than marking every historical completion unread.
+        checkEqual(UnreadEvents.updated([:], previous: [:], agents: [done, other], initialized: false), [other.id: other.eventID])
+        let next = agent("a", .completed, 3)
+        unread = UnreadEvents.updated(unread, previous: seen, agents: [next], initialized: false)
+        UnreadEvents.acknowledge(&unread, agentID: done.id, eventID: done.eventID)
+        checkEqual(unread, [next.id: next.eventID]) // delayed click cannot clear a newer completion
+        checkEqual(UnreadEvents.updated(unread, previous: seen, agents: [working], initialized: true), [:])
+        checkEqual(UnreadEvents.updated(unread, previous: seen, agents: [], initialized: true), [:])
+        let inventory = try JSONDecoder().decode(Inventory.self, from: Data("""
+        {"truncated":false,"worktrees":[{"worktreeId":"w","displayName":"main","repo":"demo","hostId":"local","agents":[
+            {"paneKey":"tab:leaf","state":"done","stateStartedAt":1000,"mainAgent":{"outcome":"success"},"activity":{"unread":true}}
+        ]}]}
+        """.utf8))
+        let decoded = inventory.agents[0]
+        checkEqual(decoded.state, .completed)
+        checkEqual(decoded.sourceUnread, true)
+        checkEqual(UnreadEvents.updated([:], previous: [:], agents: [decoded], initialized: false), [decoded.id: decoded.eventID])
     }
     func testIslandGeometry() {
         let external = CGRect(x: 0, y: 0, width: 3440, height: 1440)
