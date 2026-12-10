@@ -25,6 +25,11 @@ import OrcaCore
     func testEvidence() throws {
         checkEqual(try row("working").classification, .working)
         checkEqual(try row("done").classification, .unknown)
+        checkEqual(try row("done", extra: ",\"activity\":{\"status\":\"done\",\"unread\":true}").classification, .completed)
+        checkEqual(try row("done", extra: ",\"activity\":{\"status\":\"done\",\"unread\":false},\"programStatus\":{\"state\":\"idle\"}").classification, .completed)
+        checkEqual(try row("done", extra: ",\"programStatus\":{\"state\":\"done\"}").classification, .completed)
+        checkEqual(try row("done", extra: ",\"activity\":{\"status\":\"done\"},\"mainAgent\":{\"outcome\":\"failure\"}").classification, .error)
+
         checkEqual(try row("done", extra: ",\"mainAgent\":{\"outcome\":\"success\"}").classification, .completed)
         checkEqual(try row("done", extra: ",\"mainAgent\":{\"outcome\":\"failure\"}").classification, .error)
         checkEqual(try row("waiting").classification, .attention)
@@ -103,6 +108,11 @@ import OrcaCore
         }
         // First launch uses Orca evidence rather than marking every historical completion unread.
         checkEqual(UnreadEvents.updated([:], previous: [:], agents: [done, other], initialized: false), [other.id: other.eventID])
+        // Upgrade from the former Unknown classification without flagging old read turns.
+        let unknownA = agent("a", .unknown, 2)
+        let unknownB = agent("b", .unknown, 2)
+        let unknown = [unknownA.id: unknownA.eventID, unknownB.id: unknownB.eventID]
+        checkEqual(UnreadEvents.updated([:], previous: unknown, agents: [done, other], initialized: false), [other.id: other.eventID])
         let next = agent("a", .completed, 3)
         unread = UnreadEvents.updated(unread, previous: seen, agents: [next], initialized: false)
         UnreadEvents.acknowledge(&unread, agentID: done.id, eventID: done.eventID)
@@ -111,7 +121,7 @@ import OrcaCore
         checkEqual(UnreadEvents.updated(unread, previous: seen, agents: [], initialized: true), [:])
         let inventory = try JSONDecoder().decode(Inventory.self, from: Data("""
         {"truncated":false,"worktrees":[{"worktreeId":"w","displayName":"main","repo":"demo","hostId":"local","agents":[
-            {"paneKey":"tab:leaf","state":"done","stateStartedAt":1000,"mainAgent":{"outcome":"success"},"activity":{"unread":true}}
+            {"paneKey":"tab:leaf","state":"done","stateStartedAt":1000,"mainAgent":{},"activity":{"status":"done","unread":true}}
         ]}]}
         """.utf8))
         let decoded = inventory.agents[0]

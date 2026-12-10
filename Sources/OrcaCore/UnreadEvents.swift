@@ -9,9 +9,13 @@ public enum UnreadEvents {
                                agents: [Agent], initialized: Bool) -> [String: String] {
         var result: [String: String] = [:]
         for agent in agents where agent.state.important {
-            if contains(agent, in: unread) ||
-                (previous[agent.id] != agent.eventID &&
-                 (initialized || previous[agent.id] != nil || agent.sourceUnread || agent.state.needsPerson)) {
+            // A newly supported classification of an already known turn is not a new completion.
+            // For previously unknown turns, use Orca's unread signal instead of flagging old read conversations.
+            let wasUnknown = previous[agent.id] == "\(agent.id)/\(AgentState.unknown.rawValue)/\(agent.since.timeIntervalSince1970)"
+            let newEvent = previous[agent.id] != agent.eventID &&
+                (wasUnknown ? (agent.sourceUnread || agent.state.needsPerson) :
+                    (initialized || previous[agent.id] != nil || agent.sourceUnread || agent.state.needsPerson))
+            if contains(agent, in: unread) || newEvent {
                 result[agent.id] = agent.eventID
             }
         }

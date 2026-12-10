@@ -135,7 +135,8 @@ public struct Row: Decodable, Sendable {
             if mainAgent?.outcome == "failure" || activity?.status == "failed" { return .error }
             // A Claude Code agent that ends its turn with a question is `done` in Orca: the unread flag is the only signal.
             if activity?.unread == true, asksQuestion(lastAssistantMessage) { return .needsInput }
-            if mainAgent?.outcome == "success" { return .completed }
+            // Codex reports completed turns via activity.status, even without an outcome.
+            if mainAgent?.outcome == "success" || activity?.status == "done" || programStatus?.state == "done" { return .completed }
             if activity?.status == "idle" || programStatus?.state == "idle" { return .idle }
         }
         return .unknown
