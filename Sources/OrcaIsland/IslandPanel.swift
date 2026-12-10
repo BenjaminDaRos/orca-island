@@ -1,16 +1,21 @@
 import AppKit
 import SwiftUI
 import Combine
+import Carbon.HIToolbox
 import OrcaCore
 
+/// A panel that can take keyboard focus without activating the app, so the arrow keys work while another app stays in front.
+private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true } }
+
 @MainActor final class IslandPanel: NSObject {
-    private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    private let panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     private let store: Store
     private var cancellable: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
     private var expanded = false
     private var selected: Feed?
     private var clickMonitor: Any?
+    private var keyMonitor: Any?
 
     init(store: Store) {
         self.store = store
@@ -33,11 +38,47 @@ import OrcaCore
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.expanded else { return }
-                self.expanded = false
-                self.layout()
+                self.collapse()
             }
         }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.expanded, self.store.keyboardActive, self.panel.isKeyWindow,
+                  let key = Keyboard.Key(keyCode: event.keyCode) else { return event }
+            self.handle(key)
+            return nil
+        }
+        // shortcut: fixed ⌃⌥O (kVK_ANSI_O, control+option); make it a setting if it clashes with another app.
+        Hotkey.register(keyCode: 31, modifiers: Int(controlKey | optionKey)) { [weak self] in self?.toggleFromKeyboard() }
         layout()
+    }
+
+    private func collapse() {
+        expanded = false
+        store.keyboardActive = false
+        layout()
+    }
+
+    private func toggleFromKeyboard() {
+        guard store.notch, panel.isVisible else { return }
+        if expanded && store.keyboardActive { return collapse() }
+        store.keyboard = Keyboard.opening(counts: store.keyCounts)
+        store.keyboardActive = true
+        selected = store.keyboard.feed
+        expanded = true
+        layout()
+    }
+
+    private func handle(_ key: Keyboard.Key) {
+        var keyboard = store.keyboard
+        let action = keyboard.press(key, counts: store.keyCounts)
+        store.keyboard = keyboard
+        switch action {
+        case .collapse: collapse()
+        case .open: store.perform(action); collapse()
+        case .dismiss: store.perform(action)
+        case .none: break
+        }
+        if expanded && selected != keyboard.feed { selected = keyboard.feed; layout() }
     }
 
     private func layout() {
@@ -57,7 +98,12 @@ import OrcaCore
         let view = IslandView(store: store, expanded: expanded, feed: selected, geometry: geometry) { [weak self] feed in
             guard let self else { return }
             // A chip opens what was notified for it; clicking it again folds. nil = the whole list (right wing).
-            if self.expanded && self.selected == feed { self.expanded = false } else { self.expanded = true; self.selected = feed }
+            if self.expanded && self.selected == feed { return self.collapse() }
+            self.expanded = true
+            self.selected = feed
+            // A chip click also hands the keyboard over: arrows then walk that feed.
+            self.store.keyboardActive = feed != nil
+            if let feed { self.store.keyboard = Keyboard(feed: feed) }
             self.layout()
         }
         let hosting = NSHostingView(rootView: view)
@@ -65,6 +111,7 @@ import OrcaCore
         panel.contentView = hosting
         panel.setFrame(geometry.frame, display: true)
         panel.orderFrontRegardless()
+        if expanded && store.keyboardActive { panel.makeKey() }
     }
 }
 

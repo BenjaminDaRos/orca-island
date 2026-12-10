@@ -43,6 +43,32 @@ import OrcaCore
     var pending: Int { unread.count }
     var working: Int { agents.filter { $0.state == .working }.count }
 
+    @Published var keyboard = Keyboard(feed: .agents)
+    @Published var keyboardActive = false
+    /// Agents notified, in the order the list shows them: what the arrow keys walk through in the agents feed.
+    var notifiedAgents: [Agent] {
+        agentOrder(agents.filter { $0.isNotified(unread: unread[$0.id] != nil) }, collapsed: collapsedProjects)
+    }
+    var keyCounts: [Feed: Int] { [.agents: notifiedAgents.count, .slack: items(.slack).count, .github: items(.github).count] }
+    private func selectedRow(_ feed: Feed, count: Int) -> Int? {
+        keyboardActive && keyboard.feed == feed && count > 0 ? max(0, min(keyboard.index, count - 1)) : nil
+    }
+    func isSelected(_ agent: Agent) -> Bool {
+        selectedRow(.agents, count: notifiedAgents.count).map { notifiedAgents[$0].id == agent.id } ?? false
+    }
+    func isSelected(_ item: InboxItem, in feed: Feed) -> Bool {
+        let list = items(feed)
+        return selectedRow(feed, count: list.count).map { list[$0].id == item.id } ?? false
+    }
+    func perform(_ action: Keyboard.Action) {
+        switch action {
+        case .open(.agents, let i): Task { await navigate(notifiedAgents[i]) }
+        case .open(let feed, let i): open(items(feed)[i])
+        case .dismiss(let feed, let i): dismiss(items(feed)[i])
+        case .none, .collapse: break
+        }
+    }
+
     func items(_ feed: Feed) -> [InboxItem] { inbox.filter { $0.kind == feed.inboxKind } }
 
     func open(_ item: InboxItem) {
