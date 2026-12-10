@@ -169,6 +169,10 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Intégration") {
+                let info = Bundle.main.infoDictionary
+                let test = (info?["OrcaRef"] as? String ?? "main") != "main"
+                Text((test ? "Version de test : " : "Version de production : ") + (info?["OrcaBuild"] as? String ?? "inconnue"))
+                    .foregroundStyle(test ? Color.orange : Color.secondary)
                 Text(store.connection)
                 Toggle("Afficher Orca Island sur l’écran", isOn: $store.notch)
                 ScreenPicker(store: store)
