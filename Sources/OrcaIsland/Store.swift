@@ -34,6 +34,13 @@ import OrcaCore
     @Published var barScale = UserDefaults.standard.object(forKey: "barScale") as? Double ?? 1 {
         didSet { UserDefaults.standard.set(barScale, forKey: "barScale") }
     }
+    /// Fine adjustment on top of `barScale`, width and height apart; 1 = no change.
+    @Published var barWidth = UserDefaults.standard.object(forKey: "barWidth") as? Double ?? 1 {
+        didSet { UserDefaults.standard.set(barWidth, forKey: "barWidth") }
+    }
+    @Published var barHeight = UserDefaults.standard.object(forKey: "barHeight") as? Double ?? 1 {
+        didSet { UserDefaults.standard.set(barHeight, forKey: "barHeight") }
+    }
     /// Name of the screen the island sits on; empty = automatic (the one with a notch).
     @Published var screenName = UserDefaults.standard.string(forKey: "screenName") ?? "" {
         didSet { UserDefaults.standard.set(screenName, forKey: "screenName") }

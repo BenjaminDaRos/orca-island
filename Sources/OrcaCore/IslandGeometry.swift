@@ -9,11 +9,13 @@ public struct IslandGeometry {
     public let wing: CGFloat
     public let chipWidth: CGFloat
 
-    public init(screen: CGRect, visible: CGRect, notch: CGRect?, expanded: Bool, chips: Int = 1, scale: CGFloat = 1) {
-        chipWidth = 60 * scale
+    public init(screen: CGRect, visible: CGRect, notch: CGRect?, expanded: Bool, chips: Int = 1, scale: CGFloat = 1, widthFactor: CGFloat = 1, heightFactor: CGFloat = 1) {
+        /// `scale` is the simple setting; the factors are the fine one, applied on top of it to the width and the height of the bar only.
+        chipWidth = 60 * scale * widthFactor
         wing = max(86 * scale, CGFloat(chips) * chipWidth + 4)
         centerWidth = notch?.width ?? 32
-        headerHeight = notch?.height ?? max(32 * scale, screen.maxY - visible.maxY)
+        // Never shorter than the hardware notch, which would hide the bar.
+        headerHeight = max(notch?.height ?? 0, (notch?.height ?? max(32 * scale, screen.maxY - visible.maxY)) * heightFactor)
         let center = notch?.midX ?? screen.midX
         let top = screen.maxY
         let width = expanded ? max(440, centerWidth + 2 * wing) : centerWidth + 2 * wing
