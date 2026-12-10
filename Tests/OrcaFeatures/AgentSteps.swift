@@ -5,6 +5,7 @@ import OrcaCore
 final class World {
     var agentRows: [[String: Any]] = []
     var agents: [Agent] = []
+    var unreadTitles: Set<String> = []
     var screens: [ScreenInfo] = []
     var chosenScreen = ""
     var inboxEntries: [[String: Any]] = []
@@ -27,5 +28,18 @@ func registerAgentSteps(_ s: Steps) {
     s.on(#"the island lists (\d+) agents?"#) { w, g in try check(w.agents.count, Int(g[0])!, "agent count") }
     s.on(#"the agent "(.*)" is "(.*)""#) { w, g in
         try check(w.agents.first { $0.title == g[0] }?.state.rawValue, g[1], "state of \(g[0])")
+    }
+}
+
+func registerFocusSteps(_ s: Steps) {
+    s.on(#"the island has not read "(.*)""#) { w, g in w.unreadTitles.insert(g[0]) }
+    s.on(#"the agents feed shows (\d+) notified agents?"#) { w, g in
+        try check(w.agents.filter { $0.isNotified(unread: w.unreadTitles.contains($0.title)) }.count, Int(g[0])!, "notified agents")
+    }
+}
+
+func registerKindSteps(_ s: Steps) {
+    s.on(#"the agents chip shows the (\w+) icon"#) { w, g in
+        try check(leadKind(of: w.agents)?.rawValue ?? "none", g[0], "chip kind")
     }
 }

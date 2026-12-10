@@ -9,6 +9,7 @@ import OrcaCore
     private var cancellable: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
     private var expanded = false
+    private var selected: Feed?
     private var clickMonitor: Any?
 
     init(store: Store) {
@@ -53,9 +54,10 @@ import OrcaCore
                            width: right.minX - left.maxX, height: screen.safeAreaInsets.top)
         }
         let geometry = IslandGeometry(screen: screen.frame, visible: screen.visibleFrame, notch: notch, expanded: expanded, chips: Feed.allCases.count, scale: store.barScale)
-        let view = IslandView(store: store, expanded: expanded, geometry: geometry) { [weak self] in
+        let view = IslandView(store: store, expanded: expanded, feed: selected, geometry: geometry) { [weak self] feed in
             guard let self else { return }
-            self.expanded.toggle()
+            // A chip opens what was notified for it; clicking it again folds. nil = the whole list (right wing).
+            if self.expanded && self.selected == feed { self.expanded = false } else { self.expanded = true; self.selected = feed }
             self.layout()
         }
         let hosting = NSHostingView(rootView: view)
@@ -69,26 +71,30 @@ import OrcaCore
 private struct IslandView: View {
     @ObservedObject var store: Store
     let expanded: Bool
+    let feed: Feed?
     let geometry: IslandGeometry
-    let toggle: () -> Void
+    let toggle: (Feed?) -> Void
     private var scale: CGFloat { store.barScale }
     var body: some View {
         VStack(spacing: 0) {
-            Button(action: toggle) {
+            HStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    HStack(spacing: 0) { ForEach(Feed.allCases, id: \.self) { chip($0) } }.frame(width: geometry.wing)
-                    Spacer().frame(width: geometry.centerWidth)
-                    indicators([.working, .completed, .idle, .unknown]).frame(width: geometry.wing)
-                }
-                .frame(height: geometry.headerHeight)
-                .frame(maxWidth: .infinity)
-                // Cover the display pixels exposed by the hardware notch’s rounded corners.
-                .background(.black, in: .rect(bottomLeadingRadius: expanded ? 0 : 16,
-                                              bottomTrailingRadius: expanded ? 0 : 16))
-                .contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(expanded ? "Replier Orca Island" : "Déployer Orca Island")
+                    ForEach(Feed.allCases, id: \.self) { feed in
+                        Button { toggle(feed) } label: { chip(feed).frame(height: geometry.headerHeight).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).accessibilityLabel(feed.rawValue)
+                    }
+                }.frame(width: geometry.wing)
+                Button { toggle(nil) } label: { Color.clear.frame(width: geometry.centerWidth).contentShape(Rectangle()) }.buttonStyle(.plain)
+                Button { toggle(nil) } label: { indicators([.working, .completed, .idle, .unknown]).frame(width: geometry.wing).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel(expanded ? "Replier Orca Island" : "Déployer Orca Island")
+            }
+            .frame(height: geometry.headerHeight)
+            .frame(maxWidth: .infinity)
+            // Cover the display pixels exposed by the hardware notch’s rounded corners.
+            .background(.black, in: .rect(bottomLeadingRadius: expanded ? 0 : 16,
+                                          bottomTrailingRadius: expanded ? 0 : 16))
             if expanded {
-                AgentList(store: store)
+                AgentList(store: store, feed: feed)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -100,10 +106,17 @@ private struct IslandView: View {
         }
         .preferredColorScheme(.dark)
     }
+    private var agentSymbol: String {
+        switch leadKind(of: store.agents) {
+        case .claude: "asterisk"
+        case .codex: "terminal.fill"
+        default: "sparkles"
+        }
+    }
     /// One chip per category: what needs me there, so agents, Slack and GitHub stay apart in the bar.
     @ViewBuilder func chip(_ feed: Feed) -> some View {
         switch feed {
-        case .agents: indicators([.needsInput, .needsApproval, .attention, .error], symbol: "bubble.left.fill")
+        case .agents: indicators([.needsInput, .needsApproval, .attention, .error], symbol: agentSymbol)
         case .slack: inboxChip(.slack, symbol: "number")
         case .github: inboxChip(.github, symbol: "arrow.triangle.pull")
         }

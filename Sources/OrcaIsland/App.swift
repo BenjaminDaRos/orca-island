@@ -27,6 +27,11 @@ extension AgentState {
 struct AgentList: View {
     @ObservedObject var store: Store
     var showNotchToggle = false
+    /// nil = everything; a feed = only what was notified for it (opened from its chip in the bar).
+    var feed: Feed?
+    private var shownAgents: [Agent] {
+        feed == .agents ? store.agents.filter { $0.isNotified(unread: store.unread[$0.id] != nil) } : store.agents
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -45,12 +50,13 @@ struct AgentList: View {
             Text(store.connection).font(.caption).foregroundStyle(store.demo ? .orange : .secondary)
             if let error = store.error { Text(error).font(.caption).foregroundStyle(.red) }
             else if let result = store.lastNavigation { Text(result).font(.caption).foregroundStyle(.green) }
-            if store.agents.isEmpty {
-                Text("Aucun agent détecté").foregroundStyle(.secondary).padding(.vertical, 20)
+            if let feed, feed != .agents { EmptyView() }
+            else if shownAgents.isEmpty {
+                Text(feed == nil ? "Aucun agent détecté" : "Rien à traiter côté agents").foregroundStyle(.secondary).padding(.vertical, 20)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        let projects = Dictionary(grouping: store.agents, by: \.project)
+                        let projects = Dictionary(grouping: shownAgents, by: \.project)
                         ForEach(projects.keys.sorted(), id: \.self) { project in
                             let agents = projects[project] ?? []
                             DisclosureGroup(isExpanded: Binding(
@@ -113,7 +119,8 @@ struct AgentList: View {
                     }
                 }.frame(maxHeight: 400)
             }
-            ForEach(Feed.allCases.filter { $0.inboxKind != nil }, id: \.self) { InboxSection(store: store, feed: $0) }
+            ForEach(Feed.allCases.filter { $0.inboxKind != nil && (feed == nil || feed == $0) }, id: \.self) { InboxSection(store: store, feed: $0) }
+            if let feed, feed != .agents, store.items(feed).isEmpty { Text("Rien à traiter").foregroundStyle(.secondary).padding(.vertical, 20) }
             Divider()
             HStack {
                 Button("Actualiser") { Task { await store.refresh() } }.buttonStyle(.plain)
