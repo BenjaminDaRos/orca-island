@@ -183,11 +183,12 @@ import OrcaCore
             return
         }
         do {
-            guard let session = agent.session, !agent.isChat else { throw OrcaError.navigation }
+            guard let session = agent.session, !agent.isChat else { return try await openWorktree(of: agent) }
             let places = try await CLI.call(["agent", "show", "orca_session_id:" + session], as: Places.self)
             let terminals = try await CLI.call(["terminal", "list", "--worktree", agent.workspaceID.hasPrefix("folder:") ? agent.workspaceID : "id:" + agent.workspaceID], as: Terminals.self)
+            // Orphaned terminal, closed pane, native chat: no exact conversation to reach, the worktree is the honest fallback.
             guard let terminal = Navigation.terminal(for: agent, places: places, terminals: terminals),
-                  let handle = terminal.handle else { throw OrcaError.navigation }
+                  let handle = terminal.handle else { return try await openWorktree(of: agent) }
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.stablyai.orca").first(where: { $0.bundleURL?.path == "/Applications/Orca.app" }) else { throw OrcaError.navigation }
             let focus = try await CLI.call(["terminal", "switch", "--terminal", handle], as: FocusResult.self)
             guard Navigation.confirms(focus.focus, terminal: terminal) else { throw OrcaError.navigation }
@@ -204,6 +205,16 @@ import OrcaCore
             lastNavigation = "Navigation confirmée : " + agent.title
             error = nil
         } catch { self.error = error.localizedDescription + " — événement non consulté." }
+    }
+
+    /// Opens the agent's worktree in Orca. Says so, and keeps the alert: the conversation itself was not reached.
+    private func openWorktree(of agent: Agent) async throws {
+        _ = try await CLI.call(["worktree", "activate", "--worktree", Navigation.worktreeSelector(for: agent)], as: Ignored.self)
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.stablyai.orca").first(where: { $0.bundleURL?.path == "/Applications/Orca.app" }) {
+            app.unhide()
+            app.activate()
+        }
+        lastNavigation = "Worktree ouvert, conversation exacte introuvable : " + agent.title
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {

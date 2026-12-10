@@ -162,6 +162,10 @@ public enum Navigation {
         }
         return matches.count == 1 ? matches.first : nil
     }
+    /// Selector of the agent's worktree, for the fallback when its exact terminal cannot be reached.
+    public static func worktreeSelector(for agent: Agent) -> String {
+        agent.workspaceID.hasPrefix("folder:") ? agent.workspaceID : "id:" + agent.workspaceID
+    }
     public static func confirms(_ focus: Focus, terminal: Terminal) -> Bool {
         focus.navigated && focus.handle == terminal.handle && focus.tabId == terminal.tabId &&
             focus.worktreeId == terminal.worktreeId

@@ -63,6 +63,14 @@ import OrcaCore
         {"handle":"right","tabId":"tab","worktreeId":"workspace","navigated":false}
         """.utf8))
         precondition(!Navigation.confirms(focus, terminal: terminal))
+        // An orphaned terminal keeps the pane key in `recordedPaneKey` but has pty ids as tab/leaf: no exact match.
+        let orphan = try JSONDecoder().decode(Terminals.self, from: Data("""
+        {"truncated":false,"terminals":[{"handle":"o","tabId":"pty:x","leafId":"pty:x","worktreeId":"workspace","connected":true,"executionHostId":"local"}]}
+        """.utf8))
+        precondition(Navigation.terminal(for: agent, places: places, terminals: orphan) == nil)
+        checkEqual(Navigation.worktreeSelector(for: agent), "id:workspace")
+        let folder = Agent(session: "s", pane: "t:l", workspaceID: "folder:abc", title: "A", project: "P", workspace: "W", state: .working, since: Date())
+        checkEqual(Navigation.worktreeSelector(for: folder), "folder:abc")
     }
 }
 
