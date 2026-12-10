@@ -86,6 +86,7 @@ struct AgentList: View {
                                                 Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
                                             }
                                             .padding(8).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                                            .overlay { if store.isSelected(agent) { RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.7), lineWidth: 1.5) } }
                                         }.buttonStyle(.plain).disabled(store.navigationInProgress).accessibilityHint("Ouvrir cette conversation dans Orca")
                                     }
                                 }.padding(.top, 8)
@@ -146,6 +147,7 @@ struct InboxSection: View {
                         Button { store.dismiss(item) } label: { Image(systemName: "xmark") }
                             .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Marquer comme traité")
                     }.padding(8).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                        .overlay { if store.isSelected(item, in: feed) { RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.7), lineWidth: 1.5) } }
                 }
             }
         }
@@ -181,6 +183,7 @@ struct SettingsView: View {
                 Toggle("Demande de validation", isOn: $store.notifyApproval)
                 Toggle("Erreur", isOn: $store.notifyError)
                 Toggle("Mode silencieux", isOn: $store.silent)
+                Text("Raccourci clavier : ⌃⌥O ouvre Orca Island ; ←/→ change de type, ↑/↓ choisit, ⏎ ouvre, ⌫ marque comme traité, ⎋ replie.").font(.caption).foregroundStyle(.secondary)
                 Button("Autoriser les notifications macOS") { store.requestNotifications() }
             }
         }.formStyle(.grouped).frame(width: 460, height: 460)

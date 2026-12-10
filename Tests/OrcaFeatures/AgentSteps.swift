@@ -6,6 +6,9 @@ final class World {
     var agentRows: [[String: Any]] = []
     var agents: [Agent] = []
     var unreadTitles: Set<String> = []
+    var counts: [Feed: Int] = [:]
+    var keyboard = Keyboard(feed: .agents)
+    var action = Keyboard.Action.none
     var screens: [ScreenInfo] = []
     var chosenScreen = ""
     var inboxEntries: [[String: Any]] = []
@@ -17,6 +20,7 @@ func registerAgentSteps(_ s: Steps) {
     s.on(#"a (\w+) agent "(.*)" is (\w+)"#) { w, g in
         w.agentRows.append(["paneKey": "tab:\(w.agentRows.count)", "agentType": g[0], "conversationName": g[1], "state": g[2], "stateStartedAt": 1000])
     }
+    s.on(#"its last activity is (\d+)"#) { w, g in w.agentRows[w.agentRows.count - 1]["updatedAt"] = Int(g[0])! }
     s.on(#"it is unread"#) { w, _ in w.agentRows[w.agentRows.count - 1]["activity"] = ["unread": true] }
     s.on(#"its last message is "(.*)""#) { w, g in w.agentRows[w.agentRows.count - 1]["lastAssistantMessage"] = g[0] }
     s.on(#"its outcome is (\w+)"#) { w, g in w.agentRows[w.agentRows.count - 1]["mainAgent"] = ["outcome": g[0]] }
