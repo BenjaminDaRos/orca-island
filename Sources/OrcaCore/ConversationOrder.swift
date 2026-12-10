@@ -1,0 +1,22 @@
+import Foundation
+
+/// Projects follow their newest visible conversation, irrespective of its state.
+public struct ConversationProject: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let agents: [Agent]
+
+    public static func ordered(from agents: [Agent]) -> [ConversationProject] {
+        Dictionary(grouping: agents, by: \.project).map { project, rows in
+            ConversationProject(id: project, agents: rows.sorted {
+                if $0.lastActivity != $1.lastActivity { return $0.lastActivity > $1.lastActivity }
+                return $0.id < $1.id
+            })
+        }.sorted {
+            // Every group is nonempty. Use Orca's activity timestamps, not the polling time.
+            let lhs = $0.agents[0].lastActivity
+            let rhs = $1.agents[0].lastActivity
+            if lhs != rhs { return lhs > rhs }
+            return $0.id < $1.id
+        }
+    }
+}

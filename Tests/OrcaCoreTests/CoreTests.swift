@@ -7,6 +7,7 @@ import OrcaCore
         try CoreTests().testEvidence()
         try CoreTests().testNavigation()
         CoreTests().testIslandGeometry()
+        try CoreTests().testConversationOrder()
         if CommandLine.arguments.contains("--inventory") {
             let data = FileHandle.standardInput.readDataToEndOfFile()
             guard let inventory = try JSONDecoder().decode(Envelope<Inventory>.self, from: data).result else { fatalError("No inventory") }
@@ -29,6 +30,54 @@ import OrcaCore
         checkEqual(try row("waiting", extra: ",\"programStatus\":{\"state\":\"blocked\",\"kind\":\"permission\"}").classification, .needsApproval)
         checkEqual(try row("blocked", extra: ",\"programStatus\":{\"state\":\"blocked\",\"kind\":\"question\"}").classification, .needsInput)
         checkEqual(try row("working", extra: ",\"activity\":{\"status\":\"unverifiable\"}").classification, .unknown)
+    }
+    func testConversationOrder() throws {
+        func agent(_ id: String, _ project: String, _ state: AgentState, _ timestamp: Double) -> Agent {
+            Agent(session: id, pane: "pane", workspaceID: project, title: id,
+                  project: project, workspace: "main", state: state,
+                  since: Date(timeIntervalSince1970: timestamp))
+        }
+        let old = agent("old", "Z", .needsApproval, 100)
+        let recent = agent("recent", "Z", .working, 300)
+        let other = agent("other", "A", .completed, 400)
+        let middle = agent("middle", "Z", .idle, 200)
+        let initial = [old, recent, other, middle]
+        let groups = ConversationProject.ordered(from: initial)
+        checkEqual(groups.map(\.id), ["A", "Z"])
+        checkEqual(groups[1].agents, [recent, middle, old])
+        // A waiting or finished conversation brings its project to the top on refresh.
+        for state in [AgentState.needsInput, .needsApproval, .completed] {
+            let updated = agent("old", "Z", state, 500)
+            let reordered = ConversationProject.ordered(from: [other, middle, recent, updated])
+            checkEqual(reordered.map(\.id), ["Z", "A"])
+            checkEqual(reordered[0].agents, [updated, recent, middle])
+        }
+        // A poll in a different input order does not shuffle tied rows or projects.
+        let tieA = agent("a", "Z", .completed, 400)
+        let tieB = agent("b", "Z", .working, 400)
+        let tied = [tieB, other, tieA]
+        let ordered = ConversationProject.ordered(from: tied)
+        checkEqual(ordered.map(\.id), ["A", "Z"])
+        checkEqual(ordered[1].agents, [tieA, tieB])
+        checkEqual(ConversationProject.ordered(from: Array(tied.reversed())), ordered)
+        checkEqual(ConversationProject.ordered(from: []), [])
+        // Orca can update a running conversation without changing its stateStartedAt.
+        let inventory = try JSONDecoder().decode(Inventory.self, from: Data("""
+        {"truncated":false,"worktrees":[
+            {"worktreeId":"z","displayName":"main","repo":"Z","hostId":"local","agents":[
+                {"paneKey":"running","state":"working","stateStartedAt":100000,"updatedAt":600000}
+            ]},
+            {"worktreeId":"a","displayName":"main","repo":"A","hostId":"local","agents":[
+                {"paneKey":"done","state":"done","stateStartedAt":400000}
+            ]}
+        ]}
+        """.utf8))
+        let active = inventory.agents[0]
+        checkEqual(active.since, Date(timeIntervalSince1970: 100))
+        checkEqual(active.lastActivity, Date(timeIntervalSince1970: 600))
+        checkEqual(inventory.agents[1].lastActivity, inventory.agents[1].since)
+        checkEqual(ConversationProject.ordered(from: inventory.agents).map(\.id), ["Z", "A"])
+
     }
     func testIslandGeometry() {
         let external = CGRect(x: 0, y: 0, width: 3440, height: 1440)
