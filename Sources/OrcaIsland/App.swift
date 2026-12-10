@@ -169,6 +169,7 @@ struct SettingsView: View {
                 Text(store.connection)
                 Toggle("Afficher Orca Island sur l’écran", isOn: $store.notch)
                 ScreenPicker(store: store)
+                Slider(value: $store.barScale, in: 0.7...1.6, step: 0.1) { Text("Taille de la barre") }
                 Toggle("Mode démonstration (agents fictifs)", isOn: Binding(get: { store.demo }, set: { store.setDemo($0) }))
                 Button("Actualiser") { Task { await store.refresh() } }
             }

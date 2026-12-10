@@ -20,6 +20,10 @@ import OrcaCore
     @Published var notch = UserDefaults.standard.object(forKey: "notch") as? Bool ?? true {
         didSet { UserDefaults.standard.set(notch, forKey: "notch") }
     }
+    /// Size of the compact bar: 1 is the default, the settings slider goes from 0.7 to 1.6.
+    @Published var barScale = UserDefaults.standard.object(forKey: "barScale") as? Double ?? 1 {
+        didSet { UserDefaults.standard.set(barScale, forKey: "barScale") }
+    }
     /// Name of the screen the island sits on; empty = automatic (the one with a notch).
     @Published var screenName = UserDefaults.standard.string(forKey: "screenName") ?? "" {
         didSet { UserDefaults.standard.set(screenName, forKey: "screenName") }

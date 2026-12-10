@@ -22,7 +22,7 @@ import OrcaCore
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        cancellable = store.$notch.combineLatest(store.$screenName).sink { [weak self] _ in
+        cancellable = store.$notch.combineLatest(store.$screenName).combineLatest(store.$barScale).sink { [weak self] _ in
             Task { @MainActor in self?.layout() }
         }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -52,7 +52,7 @@ import OrcaCore
             notch = CGRect(x: left.maxX, y: screen.frame.maxY - screen.safeAreaInsets.top,
                            width: right.minX - left.maxX, height: screen.safeAreaInsets.top)
         }
-        let geometry = IslandGeometry(screen: screen.frame, visible: screen.visibleFrame, notch: notch, expanded: expanded, chips: Feed.allCases.count)
+        let geometry = IslandGeometry(screen: screen.frame, visible: screen.visibleFrame, notch: notch, expanded: expanded, chips: Feed.allCases.count, scale: store.barScale)
         let view = IslandView(store: store, expanded: expanded, geometry: geometry) { [weak self] in
             guard let self else { return }
             self.expanded.toggle()
@@ -71,6 +71,7 @@ private struct IslandView: View {
     let expanded: Bool
     let geometry: IslandGeometry
     let toggle: () -> Void
+    private var scale: CGFloat { store.barScale }
     var body: some View {
         VStack(spacing: 0) {
             Button(action: toggle) {
@@ -110,23 +111,23 @@ private struct IslandView: View {
     func inboxChip(_ feed: Feed, symbol: String) -> some View {
         let count = store.items(feed).count
         return HStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(count > 0 ? AgentState.attention.color : .gray)
-            Text("\(count)").font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(.white)
-        }.frame(width: 60).accessibilityLabel("\(count) \(feed.rawValue)")
+            Image(systemName: symbol).font(.system(size: 13 * scale)).foregroundStyle(count > 0 ? AgentState.attention.color : .gray)
+            Text("\(count)").font(.system(size: 15 * scale, weight: .semibold, design: .monospaced)).foregroundStyle(.white)
+        }.frame(width: geometry.chipWidth).accessibilityLabel("\(count) \(feed.rawValue)")
     }
     func indicators(_ states: [AgentState], symbol: String? = nil) -> some View {
         let matching = store.agents.filter { states.contains($0.state) }
         let priority: [AgentState] = [.needsApproval, .needsInput, .attention, .error, .completed, .working, .idle, .unknown]
         let color = priority.first(where: { state in matching.contains(where: { $0.state == state }) })?.color ?? .gray
         return HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(color) }
-            else { Circle().fill(color).frame(width: 10, height: 10) }
-            Text("\(matching.count)").font(.system(size: 15, weight: .semibold, design: .monospaced))
+            if let symbol { Image(systemName: symbol).font(.system(size: 13 * scale)).foregroundStyle(color) }
+            else { Circle().fill(color).frame(width: 10 * scale, height: 10 * scale) }
+            Text("\(matching.count)").font(.system(size: 15 * scale, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.white)
             if matching.contains(where: { store.unread[$0.id] != nil }) {
-                Circle().fill(.white).frame(width: 5, height: 5)
+                Circle().fill(.white).frame(width: 5 * scale, height: 5 * scale)
             }
-        }.frame(width: symbol == nil ? nil : 60)
+        }.frame(width: symbol == nil ? nil : geometry.chipWidth)
         .accessibilityLabel("\(matching.count) agents")
     }
 }

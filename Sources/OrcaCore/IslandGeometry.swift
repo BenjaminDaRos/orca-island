@@ -7,11 +7,13 @@ public struct IslandGeometry {
     public let headerHeight: CGFloat
     /// Width of each side of the bar around the notch: one chip per category on the left, mirrored on the right.
     public let wing: CGFloat
+    public let chipWidth: CGFloat
 
-    public init(screen: CGRect, visible: CGRect, notch: CGRect?, expanded: Bool, chips: Int = 1) {
-        wing = max(86, CGFloat(chips) * 60 + 4)
+    public init(screen: CGRect, visible: CGRect, notch: CGRect?, expanded: Bool, chips: Int = 1, scale: CGFloat = 1) {
+        chipWidth = 60 * scale
+        wing = max(86 * scale, CGFloat(chips) * chipWidth + 4)
         centerWidth = notch?.width ?? 32
-        headerHeight = notch?.height ?? max(32, screen.maxY - visible.maxY)
+        headerHeight = notch?.height ?? max(32 * scale, screen.maxY - visible.maxY)
         let center = notch?.midX ?? screen.midX
         let top = screen.maxY
         let width = expanded ? max(440, centerWidth + 2 * wing) : centerWidth + 2 * wing
