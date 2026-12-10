@@ -46,6 +46,7 @@ import OrcaCore
     func items(_ feed: Feed) -> [InboxItem] { inbox.filter { $0.kind == feed.inboxKind } }
 
     func open(_ item: InboxItem) {
+        if item.kind == "slack", let url = item.slackURL { openInSlack(url); return }
         switch item.target {
         case .url(let url): NSWorkspace.shared.open(url)
         case .worktree(let path):
@@ -55,6 +56,12 @@ import OrcaCore
             }
         case nil: break
         }
+    }
+
+    /// Hands the link to the Slack app so it lands on the conversation; the browser only when Slack is not installed.
+    private func openInSlack(_ url: URL) {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.tinyspeck.slackmacgap") else { NSWorkspace.shared.open(url); return }
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
 
     func dismiss(_ item: InboxItem) {
