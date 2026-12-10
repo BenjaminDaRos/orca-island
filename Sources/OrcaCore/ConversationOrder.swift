@@ -20,3 +20,8 @@ public struct ConversationProject: Identifiable, Equatable, Sendable {
         }
     }
 }
+
+/// Agents of the projects the user did not turn off. An empty `hidden` set keeps everything (the default).
+public func visibleAgents(_ agents: [Agent], hiding hidden: Set<String>) -> [Agent] {
+    agents.filter { !hidden.contains($0.project) }
+}
