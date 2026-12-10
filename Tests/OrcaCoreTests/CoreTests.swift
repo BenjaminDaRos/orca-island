@@ -91,6 +91,16 @@ import OrcaCore
                   project: "project", workspace: "main", state: state,
                   since: Date(timeIntervalSince1970: time), sourceUnread: sourceUnread)
         }
+        let conversations = (0..<10).map { agent("conversation-\($0)", .completed, 1) }
+        var pending = Dictionary(uniqueKeysWithValues: conversations.prefix(3).map { ($0.id, $0.eventID) })
+        checkEqual(UnreadEvents.count(in: conversations, unread: pending), 3)
+        checkEqual(UnreadEvents.ordinaryAgents(in: conversations, unread: pending).count, 7)
+        UnreadEvents.acknowledge(&pending, agentID: conversations[0].id, eventID: conversations[0].eventID)
+        checkEqual(UnreadEvents.count(in: conversations, unread: pending), 2)
+        checkEqual(UnreadEvents.ordinaryAgents(in: conversations, unread: pending).count, 8)
+        let attention = agent("attention", .needsApproval, 1)
+        let failure = agent("failure", .error, 1)
+        checkEqual(UnreadEvents.ordinaryAgents(in: conversations + [attention, failure], unread: pending).count, 8)
         let working = agent("a", .working, 1)
         let done = agent("a", .completed, 2)
         let other = agent("b", .completed, 2, sourceUnread: true)

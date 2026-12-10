@@ -26,6 +26,11 @@ public enum UnreadEvents {
         if unread[agentID] == eventID { unread.removeValue(forKey: agentID) }
     }
 
+    /// Conversations already read that do not need intervention; the regular indicator excludes the orange badge.
+    public static func ordinaryAgents(in agents: [Agent], unread: [String: String]) -> [Agent] {
+        agents.filter { !$0.isNotified(unread: contains($0, in: unread)) }
+    }
+
     public static func count(in agents: [Agent], unread: [String: String]) -> Int {
         agents.filter { contains($0, in: unread) }.count
     }
