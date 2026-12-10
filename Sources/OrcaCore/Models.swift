@@ -18,6 +18,17 @@ public enum AgentState: String, CaseIterable, Sendable {
     }
 }
 
+/// What the island tracks. The compact bar shows one chip per category, so each kind of work stays distinguishable.
+public enum Feed: String, CaseIterable, Sendable {
+    case agents
+}
+
+/// A finished turn only waits on a person when its last words ask a question: a plain report needs nothing.
+public func asksQuestion(_ message: String?) -> Bool {
+    let signature = /(?im)^.*created using .*anthropic.*$/
+    return (message ?? "").replacing(signature, with: "").trimmingCharacters(in: .whitespacesAndNewlines).suffix(500).contains("?")
+}
+
 public struct Agent: Identifiable, Equatable, Sendable {
     public let session: String?
     public let pane: String
@@ -49,9 +60,9 @@ public struct Inventory: Decodable, Sendable {
     public let truncated: Bool
     public var agents: [Agent] {
         worktrees.filter { $0.hostId == "local" }.flatMap { workspace in
-            workspace.agents.filter { $0.agentType == "codex" }.map { row in
+            workspace.agents.map { row in
                 Agent(session: row.orcaSessionId, pane: row.paneKey, workspaceID: workspace.worktreeId,
-                      title: row.conversationName ?? row.activity?.title ?? row.displayName ?? row.taskTitle ?? "Codex",
+                      title: row.conversationName ?? row.activity?.title ?? row.displayName ?? row.taskTitle ?? row.agentType?.capitalized ?? "Agent",
                       project: workspace.repo, workspace: workspace.displayName,
                       state: row.classification, since: Date(timeIntervalSince1970: row.stateStartedAt / 1000),
                       detail: row.programStatus?.message ?? row.toolName)
@@ -66,7 +77,7 @@ public struct Workspace: Decodable, Sendable {
 }
 public struct Row: Decodable, Sendable {
     let paneKey, state: String
-    let orcaSessionId, agentType, conversationName, displayName, taskTitle, toolName: String?
+    let orcaSessionId, agentType, conversationName, displayName, taskTitle, toolName, lastAssistantMessage: String?
     let stateStartedAt: Double
     let mainAgent: Outcome?
     let activity: Activity?
@@ -74,7 +85,7 @@ public struct Row: Decodable, Sendable {
     let agentWait: Wait?
     let restoredUnconfirmed: Bool?
     struct Outcome: Decodable, Sendable { let outcome: String? }
-    struct Activity: Decodable, Sendable { let status, title: String? }
+    struct Activity: Decodable, Sendable { let status, title: String?; let unread: Bool? }
     struct Program: Decodable, Sendable { let state, kind, message: String? }
     struct Wait: Decodable, Sendable { let source: String; let reason: String? }
 
@@ -91,6 +102,8 @@ public struct Row: Decodable, Sendable {
         if state == "working" { return .working }
         if state == "done" {
             if mainAgent?.outcome == "failure" || activity?.status == "failed" { return .error }
+            // A Claude Code agent that ends its turn with a question is `done` in Orca: the unread flag is the only signal.
+            if activity?.unread == true, asksQuestion(lastAssistantMessage) { return .needsInput }
             if mainAgent?.outcome == "success" { return .completed }
             if activity?.status == "idle" || programStatus?.state == "idle" { return .idle }
         }

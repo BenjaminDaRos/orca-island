@@ -43,7 +43,7 @@ import OrcaCore
             notch = CGRect(x: left.maxX, y: screen.frame.maxY - screen.safeAreaInsets.top,
                            width: right.minX - left.maxX, height: screen.safeAreaInsets.top)
         }
-        let geometry = IslandGeometry(screen: screen.frame, visible: screen.visibleFrame, notch: notch, expanded: expanded)
+        let geometry = IslandGeometry(screen: screen.frame, visible: screen.visibleFrame, notch: notch, expanded: expanded, chips: Feed.allCases.count)
         let view = IslandView(store: store, expanded: expanded, geometry: geometry) { [weak self] in
             guard let self else { return }
             self.expanded.toggle()
@@ -66,9 +66,9 @@ private struct IslandView: View {
         VStack(spacing: 0) {
             Button(action: toggle) {
                 HStack(spacing: 0) {
-                    indicators([.needsInput, .needsApproval, .attention, .error])
+                    HStack(spacing: 0) { ForEach(Feed.allCases, id: \.self) { chip($0) } }.frame(width: geometry.wing)
                     Spacer().frame(width: geometry.centerWidth)
-                    indicators([.working, .completed, .idle, .unknown])
+                    indicators([.working, .completed, .idle, .unknown]).frame(width: geometry.wing)
                 }
                 .frame(height: geometry.headerHeight)
                 .frame(maxWidth: .infinity)
@@ -90,18 +90,25 @@ private struct IslandView: View {
         }
         .preferredColorScheme(.dark)
     }
-    func indicators(_ states: [AgentState]) -> some View {
+    /// One chip per category: what needs me there, so agents, Slack and GitHub stay apart in the bar.
+    func chip(_ feed: Feed) -> some View {
+        switch feed {
+        case .agents: indicators([.needsInput, .needsApproval, .attention, .error], symbol: "bubble.left.fill")
+        }
+    }
+    func indicators(_ states: [AgentState], symbol: String? = nil) -> some View {
         let matching = store.agents.filter { states.contains($0.state) }
         let priority: [AgentState] = [.needsApproval, .needsInput, .attention, .error, .completed, .working, .idle, .unknown]
         let color = priority.first(where: { state in matching.contains(where: { $0.state == state }) })?.color ?? .gray
         return HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 7, height: 7)
+            if let symbol { Image(systemName: symbol).font(.system(size: 9)).foregroundStyle(color) }
+            else { Circle().fill(color).frame(width: 7, height: 7) }
             Text("\(matching.count)").font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white)
             if matching.contains(where: { store.unread[$0.id] != nil }) {
                 Circle().fill(.white).frame(width: 3, height: 3)
             }
-        }.frame(width: 58)
+        }.frame(width: symbol == nil ? nil : 40)
         .accessibilityLabel("\(matching.count) agents")
     }
 }
