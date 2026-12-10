@@ -8,6 +8,7 @@ let package = Package(
     targets: [
         .target(name: "OrcaCore"),
         .executableTarget(name: "OrcaIsland", dependencies: ["OrcaCore"]),
-        .executableTarget(name: "OrcaCoreTests", dependencies: ["OrcaCore"], path: "Tests/OrcaCoreTests")
+        .executableTarget(name: "OrcaCoreTests", dependencies: ["OrcaCore"], path: "Tests/OrcaCoreTests"),
+        .executableTarget(name: "OrcaFeatures", dependencies: ["OrcaCore"], path: "Tests/OrcaFeatures", exclude: ["features"])
     ]
 )
