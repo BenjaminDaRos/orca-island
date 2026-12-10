@@ -13,7 +13,7 @@ else echo "branche introuvable : $ref" >&2; exit 1; fi
 src="$repo/.build-ref"
 git -C "$repo" worktree remove --force "$src" 2>/dev/null || true
 git -C "$repo" worktree add -f --detach "$src" "$rev" >/dev/null
-"$src/scripts/build.sh"
+ORCA_REF="$ref" "$src/scripts/build.sh"
 mkdir -p ~/Applications
 pkill -x OrcaIsland || true
 rm -rf ~/Applications/"Orca Island.app"
