@@ -30,7 +30,7 @@ struct AgentList: View {
     /// nil = everything; a feed = only what was notified for it (opened from its chip in the bar).
     var feed: Feed?
     private var shownAgents: [Agent] {
-        feed == .agents ? store.agents.filter { $0.isNotified(unread: store.unread[$0.id] != nil) } : store.agents
+        feed == .agents ? store.agents.filter { $0.isNotified(unread: store.isUnread($0)) } : store.agents
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -69,11 +69,13 @@ struct AgentList: View {
                                 VStack(alignment: .leading, spacing: 12) {
                                     ForEach(agents) { agent in
                                         let state = agent.state
+                                        let unread = store.isUnread(agent)
                                         Button { Task { await store.navigate(agent) } } label: {
                                             HStack(spacing: 10) {
                                                 Image(systemName: state.icon).foregroundStyle(state.color).frame(width: 22)
                                                 VStack(alignment: .leading, spacing: 4) {
                                                     Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                                                        .foregroundStyle(unread ? Color.orange : Color.primary)
                                                     Text(agent.workspace).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                                     Text(state.rawValue).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
                                                     if let detail = agent.detail {
@@ -81,11 +83,11 @@ struct AgentList: View {
                                                     }
                                                 }
                                                 Spacer(minLength: 8)
-                                                if store.unread[agent.id] != nil { Circle().fill(state.color).frame(width: 6, height: 6) }
+                                                if unread { Circle().fill(.orange).frame(width: 6, height: 6).accessibilityLabel("Non lue") }
                                                 Text(agent.lastActivity, style: .relative).font(.caption2).foregroundStyle(.secondary)
                                                 Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
                                             }
-                                            .padding(8).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                                            .padding(8).background(unread ? Color.orange.opacity(0.13) : Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
                                             .overlay { if store.isSelected(agent) { RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.7), lineWidth: 1.5) } }
                                         }.buttonStyle(.plain).disabled(store.navigationInProgress).accessibilityHint("Ouvrir cette conversation dans Orca")
                                     }
@@ -102,10 +104,10 @@ struct AgentList: View {
                                             .foregroundStyle(AgentState.attention.color)
                                             .accessibilityLabel("\(needsYou) nécessitent une intervention")
                                     }
-                                    let unread = agents.filter { store.unread[$0.id] != nil }.count
+                                    let unread = agents.filter { store.isUnread($0) }.count
                                     if unread > 0 {
                                         Label("\(unread)", systemImage: "circle.fill")
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(.orange)
                                             .accessibilityLabel("\(unread) non lus")
                                     }
                                 }.font(.caption.monospacedDigit())

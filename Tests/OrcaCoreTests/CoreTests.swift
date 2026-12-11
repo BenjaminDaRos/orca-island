@@ -7,6 +7,7 @@ import OrcaCore
         try CoreTests().testEvidence()
         try CoreTests().testNavigation()
         CoreTests().testIslandGeometry()
+        try CoreTests().testUnreadEvents()
         try CoreTests().testConversationOrder()
         if CommandLine.arguments.contains("--inventory") {
             let data = FileHandle.standardInput.readDataToEndOfFile()
@@ -24,6 +25,11 @@ import OrcaCore
     func testEvidence() throws {
         checkEqual(try row("working").classification, .working)
         checkEqual(try row("done").classification, .unknown)
+        checkEqual(try row("done", extra: ",\"activity\":{\"status\":\"done\",\"unread\":true}").classification, .completed)
+        checkEqual(try row("done", extra: ",\"activity\":{\"status\":\"done\",\"unread\":false},\"programStatus\":{\"state\":\"idle\"}").classification, .completed)
+        checkEqual(try row("done", extra: ",\"programStatus\":{\"state\":\"done\"}").classification, .completed)
+        checkEqual(try row("done", extra: ",\"activity\":{\"status\":\"done\"},\"mainAgent\":{\"outcome\":\"failure\"}").classification, .error)
+
         checkEqual(try row("done", extra: ",\"mainAgent\":{\"outcome\":\"success\"}").classification, .completed)
         checkEqual(try row("done", extra: ",\"mainAgent\":{\"outcome\":\"failure\"}").classification, .error)
         checkEqual(try row("waiting").classification, .attention)
@@ -78,6 +84,60 @@ import OrcaCore
         checkEqual(inventory.agents[1].lastActivity, inventory.agents[1].since)
         checkEqual(ConversationProject.ordered(from: inventory.agents).map(\.id), ["Z", "A"])
 
+    }
+    func testUnreadEvents() throws {
+        func agent(_ session: String, _ state: AgentState, _ time: Double, sourceUnread: Bool = false) -> Agent {
+            Agent(session: session, pane: "tab:leaf", workspaceID: "project", title: "Fictitious",
+                  project: "project", workspace: "main", state: state,
+                  since: Date(timeIntervalSince1970: time), sourceUnread: sourceUnread)
+        }
+        let conversations = (0..<10).map { agent("conversation-\($0)", .completed, 1) }
+        var pending = Dictionary(uniqueKeysWithValues: conversations.prefix(3).map { ($0.id, $0.eventID) })
+        checkEqual(UnreadEvents.count(in: conversations, unread: pending), 3)
+        checkEqual(UnreadEvents.ordinaryAgents(in: conversations, unread: pending).count, 7)
+        UnreadEvents.acknowledge(&pending, agentID: conversations[0].id, eventID: conversations[0].eventID)
+        checkEqual(UnreadEvents.count(in: conversations, unread: pending), 2)
+        checkEqual(UnreadEvents.ordinaryAgents(in: conversations, unread: pending).count, 8)
+        let attention = agent("attention", .needsApproval, 1)
+        let failure = agent("failure", .error, 1)
+        checkEqual(UnreadEvents.ordinaryAgents(in: conversations + [attention, failure], unread: pending).count, 8)
+        let working = agent("a", .working, 1)
+        let done = agent("a", .completed, 2)
+        let other = agent("b", .completed, 2, sourceUnread: true)
+        let old = [working.id: working.eventID]
+        var unread = UnreadEvents.updated([:], previous: old, agents: [done, other], initialized: true)
+        checkEqual(UnreadEvents.count(in: [done, other], unread: unread), 2)
+        checkEqual(UnreadEvents.count(in: [other], unread: unread), 1) // hidden project excluded by caller
+        let seen = [done.id: done.eventID, other.id: other.eventID]
+        UnreadEvents.acknowledge(&unread, agentID: done.id, eventID: done.eventID)
+        checkEqual(UnreadEvents.count(in: [done, other], unread: unread), 1)
+        // Repeated polls and restarts keep local acknowledgement even if Orca still reports unread.
+        UnreadEvents.acknowledge(&unread, agentID: other.id, eventID: other.eventID)
+        for initialized in [true, false] {
+            checkEqual(UnreadEvents.updated(unread, previous: seen, agents: [done, other], initialized: initialized), [:])
+        }
+        // First launch uses Orca evidence rather than marking every historical completion unread.
+        checkEqual(UnreadEvents.updated([:], previous: [:], agents: [done, other], initialized: false), [other.id: other.eventID])
+        // Upgrade from the former Unknown classification without flagging old read turns.
+        let unknownA = agent("a", .unknown, 2)
+        let unknownB = agent("b", .unknown, 2)
+        let unknown = [unknownA.id: unknownA.eventID, unknownB.id: unknownB.eventID]
+        checkEqual(UnreadEvents.updated([:], previous: unknown, agents: [done, other], initialized: false), [other.id: other.eventID])
+        let next = agent("a", .completed, 3)
+        unread = UnreadEvents.updated(unread, previous: seen, agents: [next], initialized: false)
+        UnreadEvents.acknowledge(&unread, agentID: done.id, eventID: done.eventID)
+        checkEqual(unread, [next.id: next.eventID]) // delayed click cannot clear a newer completion
+        checkEqual(UnreadEvents.updated(unread, previous: seen, agents: [working], initialized: true), [:])
+        checkEqual(UnreadEvents.updated(unread, previous: seen, agents: [], initialized: true), [:])
+        let inventory = try JSONDecoder().decode(Inventory.self, from: Data("""
+        {"truncated":false,"worktrees":[{"worktreeId":"w","displayName":"main","repo":"demo","hostId":"local","agents":[
+            {"paneKey":"tab:leaf","state":"done","stateStartedAt":1000,"mainAgent":{},"activity":{"status":"done","unread":true}}
+        ]}]}
+        """.utf8))
+        let decoded = inventory.agents[0]
+        checkEqual(decoded.state, .completed)
+        checkEqual(decoded.sourceUnread, true)
+        checkEqual(UnreadEvents.updated([:], previous: [:], agents: [decoded], initialized: false), [decoded.id: decoded.eventID])
     }
     func testIslandGeometry() {
         let external = CGRect(x: 0, y: 0, width: 3440, height: 1440)

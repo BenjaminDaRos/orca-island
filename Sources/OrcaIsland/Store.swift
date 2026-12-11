@@ -50,14 +50,15 @@ import OrcaCore
     private var loop: Task<Void, Never>?
 
     var attention: Int { agents.filter { $0.state.needsPerson }.count }
-    var pending: Int { unread.count }
+    var pending: Int { UnreadEvents.count(in: agents, unread: unread) }
+    func isUnread(_ agent: Agent) -> Bool { UnreadEvents.contains(agent, in: unread) }
     var working: Int { agents.filter { $0.state == .working }.count }
 
     @Published var keyboard = Keyboard(feed: .agents)
     @Published var keyboardActive = false
     /// Agents notified, in the order the list shows them: what the arrow keys walk through in the agents feed.
     var notifiedAgents: [Agent] {
-        agentOrder(agents.filter { $0.isNotified(unread: unread[$0.id] != nil) }, collapsed: collapsedProjects)
+        agentOrder(agents.filter { $0.isNotified(unread: isUnread($0)) }, collapsed: collapsedProjects)
     }
     var keyCounts: [Feed: Int] { [.agents: notifiedAgents.count, .slack: items(.slack).count, .github: items(.github).count] }
     private func selectedRow(_ feed: Feed, count: Int) -> Int? {
@@ -72,7 +73,9 @@ import OrcaCore
     }
     func perform(_ action: Keyboard.Action) {
         switch action {
-        case .open(.agents, let i): Task { await navigate(notifiedAgents[i]) }
+        case .open(.agents, let i):
+            let agent = notifiedAgents[i]
+            Task { await navigate(agent) }
         case .open(let feed, let i): open(items(feed)[i])
         case .dismiss(let feed, let i): dismiss(items(feed)[i])
         case .none, .collapse: break
@@ -141,14 +144,10 @@ import OrcaCore
         let old = lastEvents
         fetched = next
         let next = visibleAgents(next, hiding: hiddenProjects)
-        for agent in next where agent.state.important {
-            if old[agent.id] != agent.eventID {
-                let shouldNotify = initialized || agent.state.needsPerson
-                if shouldNotify {
-                    unread[agent.id] = agent.eventID
-                    if !demo && notifications && initialized && notificationEnabled(agent.state) { notify(agent) }
-                }
-            }
+        let previousUnread = unread
+        unread = UnreadEvents.updated(unread, previous: old, agents: fetched, initialized: initialized)
+        for agent in next where isUnread(agent) && !UnreadEvents.contains(agent, in: previousUnread) {
+            if !demo && notifications && initialized && notificationEnabled(agent.state) { notify(agent) }
         }
         agents = next
         lastEvents = Dictionary(fetched.map { ($0.id, $0.eventID) }, uniquingKeysWith: { first, _ in first })
@@ -221,9 +220,14 @@ import OrcaCore
         lastNavigation = nil
         navigationInProgress = true
         defer { navigationInProgress = false }
-        let targetEvent = event ?? unread[agent.id]
+        let targetEvent = event ?? agent.eventID
+        // A deliberate selection acknowledges the displayed event, not a newer event from a poll.
+        UnreadEvents.acknowledge(&unread, agentID: agent.id, eventID: targetEvent)
+        if !demo {
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [targetEvent])
+            persist()
+        }
         if demo {
-            if unread[agent.id] == targetEvent { unread.removeValue(forKey: agent.id) }
             lastNavigation = "Simulation uniquement"
             return
         }
@@ -244,15 +248,12 @@ import OrcaCore
             // Activation is asynchronous; acceptance of the request is not evidence of foreground.
             for _ in 0..<10 where !app.isActive { try? await Task.sleep(for: .milliseconds(100)) }
             guard app.isActive else { throw OrcaError.navigation }
-            if unread[agent.id] == targetEvent { unread.removeValue(forKey: agent.id) }
-            if let targetEvent { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [targetEvent]) }
-            persist()
             lastNavigation = "Navigation confirmée : " + agent.title
             error = nil
-        } catch { self.error = error.localizedDescription + " — événement non consulté." }
+        } catch { self.error = error.localizedDescription + " — ouverture de la conversation non confirmée." }
     }
 
-    /// Opens the agent's worktree in Orca. Says so, and keeps the alert: the conversation itself was not reached.
+    /// Opens the agent's worktree in Orca. Reports the fallback honestly: the conversation itself was not reached.
     private func openWorktree(of agent: Agent) async throws {
         _ = try await CLI.call(["worktree", "activate", "--worktree", Navigation.worktreeSelector(for: agent)], as: Ignored.self)
         if let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.stablyai.orca").first(where: { $0.bundleURL?.path == "/Applications/Orca.app" }) {
