@@ -5,6 +5,7 @@ import OrcaCore
 @main struct CoreTests {
     static func main() throws {
         try CoreTests().testEvidence()
+        try CoreTests().testConversationDetails()
         try CoreTests().testNavigation()
         try CoreTests().testConversationClosure()
         CoreTests().testMiddleClick()
@@ -39,6 +40,19 @@ import OrcaCore
         checkEqual(try row("blocked", extra: ",\"programStatus\":{\"state\":\"blocked\",\"kind\":\"question\"}").classification, .needsInput)
         checkEqual(try row("working", extra: ",\"activity\":{\"status\":\"unverifiable\"}").classification, .unknown)
     }
+    func testConversationDetails() throws {
+        let inventory = try JSONDecoder().decode(Inventory.self, from: Data("""
+        {"truncated":false,"worktrees":[
+            {"worktreeId":"w","displayName":"main","repo":"Project","hostId":"local","agents":[
+                {"paneKey":"running","state":"working","stateStartedAt":1000,"toolName":"Bash"},
+                {"paneKey":"blocked","state":"blocked","stateStartedAt":2000,"toolName":"Bash",
+                 "programStatus":{"state":"blocked","kind":"permission","message":"Waiting for confirmation"}}
+            ]}
+        ]}
+        """.utf8))
+        checkEqual(inventory.agents.map(\.detail), [nil, "Waiting for confirmation"])
+    }
+
     func testConversationOrder() throws {
         func agent(_ id: String, _ project: String, _ state: AgentState, _ timestamp: Double) -> Agent {
             Agent(session: id, pane: "pane", workspaceID: project, title: id,
