@@ -65,6 +65,7 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public let detail: String?
     public let kind: AgentKind
     public let sourceUnread: Bool
+    public let hasLivePty: Bool?
     /// What a notification is about: someone is asked something, it failed, or an event is still unread.
     public func isNotified(unread: Bool) -> Bool { state.needsPerson || state == .error || unread }
     public var id: String { "\(session ?? "-")/\(workspaceID)/\(pane)" }
@@ -72,10 +73,10 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public var isChat: Bool { pane.hasPrefix("structured-agent-session-") }
 
     public init(session: String?, pane: String, workspaceID: String, title: String, project: String,
-                workspace: String, state: AgentState, since: Date, detail: String? = nil, kind: AgentKind = .other, lastActivity: Date? = nil, sourceUnread: Bool = false) {
+                workspace: String, state: AgentState, since: Date, detail: String? = nil, kind: AgentKind = .other, lastActivity: Date? = nil, sourceUnread: Bool = false, hasLivePty: Bool? = nil) {
         self.session = session; self.pane = pane; self.workspaceID = workspaceID
         self.title = title; self.project = project; self.workspace = workspace
-        self.state = state; self.since = since; self.lastActivity = max(since, lastActivity ?? since); self.detail = detail; self.kind = kind; self.sourceUnread = sourceUnread
+        self.state = state; self.since = since; self.lastActivity = max(since, lastActivity ?? since); self.detail = detail; self.kind = kind; self.sourceUnread = sourceUnread; self.hasLivePty = hasLivePty
     }
 }
 
@@ -95,7 +96,7 @@ public struct Inventory: Decodable, Sendable {
                       state: row.classification, since: Date(timeIntervalSince1970: row.stateStartedAt / 1000),
                       detail: row.programStatus?.message ?? row.toolName, kind: AgentKind(row.agentType),
                       lastActivity: row.updatedAt.map { Date(timeIntervalSince1970: $0 / 1000) },
-                      sourceUnread: row.activity?.unread == true)
+                      sourceUnread: row.activity?.unread == true, hasLivePty: row.hasLivePty)
             }
         }
     }
@@ -115,6 +116,7 @@ public struct Row: Decodable, Sendable {
     let programStatus: Program?
     let agentWait: Wait?
     let restoredUnconfirmed: Bool?
+    let hasLivePty: Bool?
     struct Outcome: Decodable, Sendable { let outcome: String? }
     struct Activity: Decodable, Sendable { let status, title: String?; let unread: Bool? }
     struct Program: Decodable, Sendable { let state, kind, message: String? }
@@ -157,6 +159,7 @@ public struct Terminal: Decodable, Sendable {
     public let handle, tabId, leafId, worktreeId: String?
     public let connected: Bool
     public let executionHostId: String?
+    public let orphaned: Bool?
 }
 public struct FocusResult: Decodable, Sendable {
     public let focus: Focus

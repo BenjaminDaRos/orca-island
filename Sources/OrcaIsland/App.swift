@@ -29,6 +29,7 @@ struct AgentList: View {
     var showNotchToggle = false
     /// nil = everything; a feed = only what was notified for it (opened from its chip in the bar).
     var feed: Feed?
+    @State private var rowFrames: [MiddleClickRow] = []
     private var shownAgents: [Agent] {
         feed == .agents ? store.agents.filter { $0.isNotified(unread: store.isUnread($0)) } : store.agents
     }
@@ -47,9 +48,20 @@ struct AgentList: View {
                     .toggleStyle(.switch)
                 ScreenPicker(store: store)
             }
-            Text(store.connection).font(.caption).foregroundStyle(store.demo ? .orange : .secondary)
-            if let error = store.error { Text(error).font(.caption).foregroundStyle(.red) }
-            else if let result = store.lastNavigation { Text(result).font(.caption).foregroundStyle(.green) }
+            // Keep the list at the same vertical position whether a command is idle, successful or failed.
+            HStack(spacing: 8) {
+                Text(store.connection).foregroundStyle(store.demo ? .orange : .secondary)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                if let error = store.error {
+                    Text(error).foregroundStyle(.red).help(error)
+                } else if let result = store.lastNavigation {
+                    Text(result).foregroundStyle(.green).help(result)
+                }
+            }
+            .font(.caption)
+            .lineLimit(1)
+            .frame(height: 16)
             if let feed, feed != .agents { EmptyView() }
             else if shownAgents.isEmpty {
                 Text(feed == nil ? "Aucun agent détecté" : "Rien à traiter côté agents").foregroundStyle(.secondary).padding(.vertical, 20)
@@ -68,28 +80,7 @@ struct AgentList: View {
                             )) {
                                 VStack(alignment: .leading, spacing: 12) {
                                     ForEach(agents) { agent in
-                                        let state = agent.state
-                                        let unread = store.isUnread(agent)
-                                        Button { Task { await store.navigate(agent) } } label: {
-                                            HStack(spacing: 10) {
-                                                Image(systemName: state.icon).foregroundStyle(state.color).frame(width: 22)
-                                                VStack(alignment: .leading, spacing: 4) {
-                                                    Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                                                        .foregroundStyle(unread ? Color.orange : Color.primary)
-                                                    Text(agent.workspace).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                                    Text(state.rawValue).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
-                                                    if let detail = agent.detail {
-                                                        Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                                                    }
-                                                }
-                                                Spacer(minLength: 8)
-                                                if unread { Circle().fill(.orange).frame(width: 6, height: 6).accessibilityLabel("Non lue") }
-                                                Text(agent.lastActivity, style: .relative).font(.caption2).foregroundStyle(.secondary)
-                                                Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
-                                            }
-                                            .padding(8).background(unread ? Color.orange.opacity(0.13) : Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-                                            .overlay { if store.isSelected(agent) { RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.7), lineWidth: 1.5) } }
-                                        }.buttonStyle(.plain).disabled(store.navigationInProgress).accessibilityHint("Ouvrir cette conversation dans Orca")
+                                        AgentRow(store: store, agent: agent)
                                     }
                                 }.padding(.top, 8)
                             } label: {
@@ -114,7 +105,17 @@ struct AgentList: View {
                             }
                         }
                     }
-                }.frame(maxHeight: 400)
+                }
+                .frame(maxHeight: 400)
+                .coordinateSpace(name: AgentScrollSpace.name)
+                .onPreferenceChange(AgentRowFrames.self) { rowFrames = $0 }
+                .background {
+                    MiddleClickViewport(rows: rowFrames, enabled: !store.closeBusy && !store.navigationInProgress) { id in
+                        store.requestClose(id: id)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
             }
             ForEach(Feed.allCases.filter { $0.inboxKind != nil && (feed == nil || feed == $0) }, id: \.self) { InboxSection(store: store, feed: $0) }
             if let feed, feed != .agents, store.items(feed).isEmpty { Text("Rien à traiter").foregroundStyle(.secondary).padding(.vertical, 20) }
@@ -124,7 +125,108 @@ struct AgentList: View {
                 Spacer()
                 Button("Quitter") { NSApp.terminate(nil) }.buttonStyle(.plain)
             }.font(.caption).foregroundStyle(.secondary)
-        }.padding(20).frame(width: 440).preferredColorScheme(.dark)
+        }
+        .padding(20).frame(width: 440)
+        .overlay {
+            if let agent = store.closeRequest {
+                ZStack {
+                    Color.black.opacity(0.65)
+                    CloseConfirmationView(store: store, agent: agent).id(agent.id)
+                        .padding(22)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .onDisappear { store.cancelClose() }
+    }
+}
+
+private struct CloseConfirmationView: View {
+    @ObservedObject var store: Store
+    let agent: Agent
+    @State private var suppress = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Fermer cette conversation ?", systemImage: "exclamationmark.triangle.fill")
+                .font(.headline)
+                .foregroundStyle(.orange)
+            Text(agent.title).font(.subheadline.weight(.semibold)).lineLimit(3)
+            Text(agent.project + " · " + agent.workspace).font(.caption).foregroundStyle(.secondary)
+            Text(store.demo ? "Cette fermeture est simulée." : "L’agent peut être interrompu si une tâche est en cours.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Ne plus demander de confirmation", isOn: $suppress).toggleStyle(.checkbox)
+                .font(.caption)
+            HStack {
+                Spacer()
+                Button("Non") { store.cancelClose() }.keyboardShortcut(.cancelAction)
+                Button("Oui", role: .destructive) { store.confirmClose(suppress: suppress) }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: 340)
+        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.15)) }
+        .shadow(radius: 14)
+    }
+}
+
+/// Opening and closing are separate buttons; a middle click anywhere on the row requests the same close.
+private struct AgentRow: View {
+    @ObservedObject var store: Store
+    let agent: Agent
+    var body: some View {
+        let state = agent.state
+        let unread = store.isUnread(agent)
+        HStack(spacing: 8) {
+            Button { Task { await store.navigate(agent) } } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: state.icon).foregroundStyle(state.color).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                            .foregroundStyle(unread ? Color.orange : Color.primary)
+                        Text(agent.workspace).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(state.rawValue).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
+                        if let detail = agent.detail {
+                            Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    if unread { Circle().fill(.orange).frame(width: 6, height: 6).accessibilityLabel("Non lue") }
+                    Text(agent.lastActivity, style: .relative).font(.caption2).foregroundStyle(.secondary)
+                    Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(store.navigationInProgress || store.closingAgentID == agent.id || store.closeRequest != nil).accessibilityHint("Ouvrir cette conversation dans Orca")
+            Button { store.requestClose(agent) } label: {
+                Image(systemName: store.closingAgentID == agent.id ? "hourglass" : "xmark")
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .disabled(store.closeBusy || store.navigationInProgress || !store.canClose(agent))
+            .accessibilityLabel("Fermer cette conversation : \(agent.title)")
+            .help(store.canClose(agent) ? "Fermer la conversation (clic molette)" : agent.hasLivePty == false ? "Orca ne signale aucun terminal actif pour cette conversation" : "Fermeture non disponible pour cette conversation")
+        }
+        .padding(8)
+        .background(unread ? Color.orange.opacity(0.13) : Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            if store.isSelected(agent) {
+                RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.7), lineWidth: 1.5).allowsHitTesting(false)
+            }
+        }
+        .background {
+            if store.canClose(agent) {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: AgentRowFrames.self, value: [
+                        MiddleClickRow(agentID: agent.id, frame: geometry.frame(in: .named(AgentScrollSpace.name)))
+                    ])
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
     }
 }
 
@@ -186,6 +288,7 @@ struct SettingsView: View {
                 }
                 Toggle("Mode démonstration (agents fictifs)", isOn: Binding(get: { store.demo }, set: { store.setDemo($0) }))
                 Button("Actualiser") { Task { await store.refresh() } }
+                Toggle("Confirmer la fermeture des conversations", isOn: $store.confirmConversationClose)
             }
             Section("Projets affichés") {
                 ForEach(store.knownProjects, id: \.self) { project in
@@ -227,6 +330,7 @@ struct SettingsView: View {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         Store.shared.start()
+        if CommandLine.arguments.contains("--demo") { Store.shared.setDemo(true) }
         island = IslandPanel(store: Store.shared)
     }
 }

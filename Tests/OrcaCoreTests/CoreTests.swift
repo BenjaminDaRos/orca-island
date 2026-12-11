@@ -6,6 +6,8 @@ import OrcaCore
     static func main() throws {
         try CoreTests().testEvidence()
         try CoreTests().testNavigation()
+        try CoreTests().testConversationClosure()
+        CoreTests().testMiddleClick()
         CoreTests().testIslandGeometry()
         try CoreTests().testUnreadEvents()
         try CoreTests().testConversationOrder()
@@ -165,6 +167,107 @@ import OrcaCore
         let thin = IslandGeometry(screen: laptop, visible: laptop, notch: notch, expanded: false, heightFactor: 0.5)
         checkEqual(thin.frame.height, 32)
     }
+    func testConversationClosure() throws {
+        func agent(session: String? = "session", pane: String = "tab:leaf", workspace: String = "workspace") -> Agent {
+            Agent(session: session, pane: pane, workspaceID: workspace, title: "Fictitious",
+                  project: "Demo", workspace: "main", state: .working, since: Date())
+        }
+        let target = agent()
+        let places = try JSONDecoder().decode(Places.self, from: Data("""
+        {"places":[
+            {"orcaSessionId":"session","paneKey":"tab:leaf","worktreeId":"workspace","kind":"terminal","hostId":"local"},
+            {"orcaSessionId":"session","paneKey":"tab:other","worktreeId":"workspace","kind":"terminal","hostId":"local"}
+        ]}
+        """.utf8))
+        func terminals(_ rows: String, truncated: Bool = false) throws -> Terminals {
+            try JSONDecoder().decode(Terminals.self, from: Data("""
+            {"truncated":\(truncated),"terminals":[\(rows)]}
+            """.utf8))
+        }
+        let exact = #"{"handle":"right","tabId":"tab","leafId":"leaf","worktreeId":"workspace","connected":true,"executionHostId":"local"}"#
+        let sibling = #"{"handle":"sibling","tabId":"tab","leafId":"other","worktreeId":"workspace","connected":true,"executionHostId":"local"}"#
+        let listed = try terminals(exact + "," + sibling)
+        let resolved = ConversationClosure.terminal(for: target, places: places, terminals: listed)!
+        checkEqual(resolved.handle, "right")
+        checkEqual(ConversationClosure.terminal(for: agent(pane: "tab:other"), places: places, terminals: listed)?.handle, "sibling")
+        for invalid in [agent(session: nil), agent(session: "another"), agent(pane: "structured-agent-session-native"), agent(workspace: "different")] {
+            precondition(ConversationClosure.terminal(for: invalid, places: places, terminals: listed) == nil)
+        }
+        precondition(!ConversationClosure.isSupported(agent(session: nil)))
+        let noTerminal = try JSONDecoder().decode(Inventory.self, from: Data("""
+        {"truncated":false,"worktrees":[{"worktreeId":"workspace","displayName":"main","repo":"Demo","hostId":"local","agents":[
+            {"paneKey":"tab:leaf","orcaSessionId":"session","state":"done","stateStartedAt":1000,"hasLivePty":false}
+        ]}]}
+        """.utf8)).agents[0]
+        checkEqual(noTerminal.hasLivePty, false)
+        precondition(!ConversationClosure.isSupported(noTerminal))
+        precondition(!ConversationClosure.isSupported(agent(pane: "structured-agent-session-native")))
+        checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(sibling)) == nil, true)
+        checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(exact, truncated: true)) == nil, true)
+        checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(exact + "," + exact)) == nil, true)
+        let remote = exact.replacingOccurrences(of: "local", with: "remote")
+        checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(remote)) == nil, true)
+        let disconnected = exact.replacingOccurrences(of: "true", with: "false")
+        checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(disconnected)) == nil, true)
+        let orphan = exact.replacingOccurrences(of: "\"connected\":true", with: "\"connected\":true,\"orphaned\":true")
+        checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(orphan)) == nil, true)
+        let duplicateHandle = sibling.replacingOccurrences(of: "sibling", with: "right")
+        checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(exact + "," + duplicateHandle)) == nil, true)
+        // Removal must be confirmed by a complete fresh list, not just a successful receipt.
+        checkEqual(ConversationClosure.isGone(resolved, from: try terminals(sibling)), true)
+        checkEqual(ConversationClosure.isGone(resolved, from: listed), false)
+        checkEqual(ConversationClosure.isGone(resolved, from: try terminals(sibling, truncated: true)), false)
+        let replacement = exact.replacingOccurrences(of: "right", with: "replacement")
+        checkEqual(ConversationClosure.isGone(resolved, from: try terminals(replacement)), false)
+        func receipt(_ handle: String, _ tab: String, _ killed: Bool) throws -> TerminalClose {
+            try JSONDecoder().decode(TerminalCloseResult.self, from: Data("""
+            {"close":{"handle":"\(handle)","tabId":"\(tab)","ptyKilled":\(killed)}}
+            """.utf8)).close
+        }
+        checkEqual(ConversationClosure.confirms(try receipt("right", "tab", true), terminal: resolved), true)
+        checkEqual(!ConversationClosure.confirms(try receipt("sibling", "tab", true), terminal: resolved), true)
+        checkEqual(!ConversationClosure.confirms(try receipt("right", "other-tab", true), terminal: resolved), true)
+        checkEqual(!ConversationClosure.confirms(try receipt("right", "tab", false), terminal: resolved), true)
+        precondition(ConversationClosure.shouldRemember(confirmed: true, suppress: true))
+        precondition(!ConversationClosure.shouldRemember(confirmed: false, suppress: true))
+        precondition(!ConversationClosure.shouldRemember(confirmed: true, suppress: false))
+        precondition(!ConversationClosure.shouldRemember(confirmed: false, suppress: false))
+    }
+
+    func testMiddleClick() {
+        let viewport = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let a = MiddleClickRow(agentID: "a", frame: CGRect(x: 10, y: -20, width: 380, height: 80))
+        let b = MiddleClickRow(agentID: "b", frame: CGRect(x: 10, y: 70, width: 380, height: 80))
+        let c = MiddleClickRow(agentID: "c", frame: CGRect(x: 10, y: 270, width: 380, height: 80))
+        let rows = [a, b, c]
+        func targets(_ x: CGFloat, _ y: CGFloat, in rows: [MiddleClickRow] = rows) -> [String] {
+            MiddleClickLayout.targets(at: CGPoint(x: x, y: y), viewport: viewport, rows: rows)
+        }
+        checkEqual(targets(50, 30), ["a"])
+        checkEqual(targets(50, 100), ["b"])
+        checkEqual(targets(50, 280), ["c"])
+        checkEqual(targets(50, -10), [])
+        checkEqual(targets(50, 310), [])
+        checkEqual(targets(50, 65), []) // spacing between rows
+        checkEqual(targets(5, 100), []) // outside the row
+
+        var press = MiddleClickPress()
+        press.begin(candidates: targets(50, 100))
+        checkEqual(press.end(candidates: targets(50, 100)), "b")
+        checkEqual(press.end(candidates: targets(50, 100)), nil) // no second dispatch
+        press.begin(candidates: targets(50, 100))
+        checkEqual(press.end(candidates: targets(50, 30)), nil) // moved to another row
+        press.begin(candidates: targets(50, 100))
+        checkEqual(press.end(candidates: targets(50, 310)), nil) // released outside
+        let overlapping = rows + [MiddleClickRow(agentID: "ambiguous", frame: b.frame)]
+        press.begin(candidates: targets(50, 100, in: overlapping))
+        checkEqual(press.end(candidates: targets(50, 100)), nil)
+        press.begin(candidates: targets(50, 100))
+        checkEqual(press.end(candidates: targets(50, 100, in: overlapping)), nil)
+        press.begin(candidates: targets(50, 100), allowTarget: false)
+        checkEqual(press.end(candidates: targets(50, 100)), nil) // double click
+    }
+
     func testNavigation() throws {
         let agent = Agent(session: "session", pane: "tab:leaf", workspaceID: "workspace", title: "A", project: "P", workspace: "W", state: .working, since: Date())
         let places = try JSONDecoder().decode(Places.self, from: Data("""

@@ -36,14 +36,19 @@ private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true }
         })
         // The panel never takes focus, so a click anywhere else only reaches us as a global event: fold the island.
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            let location = NSEvent.mouseLocation
             Task { @MainActor in
-                guard let self, self.expanded else { return }
+                guard let self, self.expanded, !self.panel.frame.contains(location) else { return }
                 self.collapse()
             }
         }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.expanded, self.store.keyboardActive, self.panel.isKeyWindow,
                   let key = Keyboard.Key(keyCode: event.keyCode) else { return event }
+            if self.store.closeRequest != nil {
+                if key == .escape { self.store.cancelClose(); return nil }
+                return event
+            }
             self.handle(key)
             return nil
         }
@@ -53,6 +58,7 @@ private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true }
     }
 
     private func collapse() {
+        store.cancelClose()
         expanded = false
         store.keyboardActive = false
         layout()
@@ -61,6 +67,7 @@ private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true }
     private func toggleFromKeyboard() {
         guard store.notch, panel.isVisible else { return }
         if expanded && store.keyboardActive { return collapse() }
+        store.cancelClose()
         store.keyboard = Keyboard.opening(counts: store.keyCounts)
         store.keyboardActive = true
         selected = store.keyboard.feed
@@ -82,7 +89,7 @@ private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true }
     }
 
     private func layout() {
-        if !store.notch { expanded = false }
+        if !store.notch { expanded = false; store.cancelClose() }
         let screens = NSScreen.screens
         let preferred = ScreenChoice.index(of: screens.map { ScreenInfo(name: $0.localizedName, hasNotch: $0.safeAreaInsets.top > 0) }, chosen: store.screenName).map { screens[$0] }
         guard store.notch, let screen = preferred else {
@@ -99,6 +106,7 @@ private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true }
             guard let self else { return }
             // A chip opens what was notified for it; clicking it again folds. nil = the whole list (right wing).
             if self.expanded && self.selected == feed { return self.collapse() }
+            self.store.cancelClose()
             self.expanded = true
             self.selected = feed
             // A chip click also hands the keyboard over: arrows then walk that feed.
