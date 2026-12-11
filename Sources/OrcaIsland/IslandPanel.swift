@@ -102,7 +102,11 @@ private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true }
                            width: right.minX - left.maxX, height: screen.safeAreaInsets.top)
         }
         let geometry = IslandGeometry(screen: screen.frame, visible: screen.visibleFrame, notch: notch, expanded: expanded, chips: Feed.allCases.count, scale: store.barScale, widthFactor: store.barWidth, heightFactor: store.barHeight)
-        let view = IslandView(store: store, expanded: expanded, feed: selected, geometry: geometry) { [weak self] feed in
+        let view = IslandView(store: store, expanded: expanded, feed: selected, geometry: geometry, openSettings: { [weak self] in
+            guard let self else { return }
+            self.collapse()
+            self.store.showSettings()
+        }) { [weak self] feed in
             guard let self else { return }
             // A chip opens what was notified for it; clicking it again folds. nil = the whole list (right wing).
             if self.expanded && self.selected == feed { return self.collapse() }
@@ -128,6 +132,7 @@ private struct IslandView: View {
     let expanded: Bool
     let feed: Feed?
     let geometry: IslandGeometry
+    let openSettings: () -> Void
     let toggle: (Feed?) -> Void
     private var scale: CGFloat { store.barScale }
     var body: some View {
@@ -152,7 +157,7 @@ private struct IslandView: View {
             .background(.black, in: .rect(bottomLeadingRadius: expanded ? 0 : 16,
                                           bottomTrailingRadius: expanded ? 0 : 16))
             if expanded {
-                AgentList(store: store, feed: feed)
+                AgentList(store: store, feed: feed, openSettings: openSettings)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

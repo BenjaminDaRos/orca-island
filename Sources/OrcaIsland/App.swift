@@ -29,6 +29,7 @@ struct AgentList: View {
     var showNotchToggle = false
     /// nil = everything; a feed = only what was notified for it (opened from its chip in the bar).
     var feed: Feed?
+    var openSettings: (() -> Void)?
     @State private var rowFrames: [MiddleClickRow] = []
     private var shownAgents: [Agent] {
         feed == .agents ? store.pendingAgents : store.agents
@@ -40,7 +41,7 @@ struct AgentList: View {
                 Text("Orca Island").font(.headline)
                 Text("\(store.agents.count) · \(store.pending) non lus").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
-                Button { store.showSettings() } label: { Image(systemName: "gearshape") }
+                Button(action: openSettings ?? store.showSettings) { Image(systemName: "gearshape") }
                     .buttonStyle(.plain).accessibilityLabel("Réglages")
             }
             if showNotchToggle {
@@ -356,16 +357,24 @@ struct SettingsView: View {
     static let shared = SettingsWindow()
     private var window: NSWindow?
     func show(store: Store) {
-        if window == nil {
+        let settingsWindow: NSWindow
+        if let window {
+            settingsWindow = window
+        } else {
             let controller = NSHostingController(rootView: SettingsView(store: store))
-            let window = NSWindow(contentViewController: controller)
-            window.title = "Réglages Orca Island"
-            window.styleMask = [.titled, .closable]
-            window.isReleasedWhenClosed = false
-            window.center()
-            self.window = window
+            settingsWindow = NSWindow(contentViewController: controller)
+            settingsWindow.title = "Réglages Orca Island"
+            settingsWindow.styleMask = [.titled, .closable]
+            settingsWindow.isReleasedWhenClosed = false
+            window = settingsWindow
+        }
+        // The first screen is the primary display even when another screen has keyboard focus.
+        if let visibleFrame = NSScreen.screens.first?.visibleFrame {
+            let size = settingsWindow.frame.size
+            settingsWindow.setFrameOrigin(NSPoint(x: visibleFrame.midX - size.width / 2,
+                                                  y: visibleFrame.midY - size.height / 2))
         }
         NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+        settingsWindow.makeKeyAndOrderFront(nil)
     }
 }
