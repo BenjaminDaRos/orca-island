@@ -191,7 +191,9 @@ private struct AgentRow: View {
     var body: some View {
         let state = agent.state
         let unread = store.isUnread(agent)
-        let context = showsProject ? "\(agent.project) · \(agent.workspace)" : agent.workspace
+        let project = Text(agent.project).fontWeight(.semibold).foregroundStyle(Color.primary)
+        let workspace = Text(agent.workspace)
+        let context = showsProject ? Text("\(project) · \(workspace)") : workspace
         HStack(spacing: 8) {
             Button { Task { await store.navigate(agent) } } label: {
                 HStack(spacing: 10) {
@@ -199,7 +201,7 @@ private struct AgentRow: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
                             .foregroundStyle(unread ? Color.orange : Color.primary)
-                        Text(context).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(context)
+                        context.font(.caption).foregroundStyle(.secondary).lineLimit(1).help(context)
                         Text(state.rawValue).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
                         if let detail = agent.detail {
                             Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
