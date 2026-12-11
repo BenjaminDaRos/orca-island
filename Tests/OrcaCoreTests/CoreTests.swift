@@ -7,7 +7,7 @@ import OrcaCore
         try CoreTests().testEvidence()
         try CoreTests().testNavigation()
         try CoreTests().testConversationClosure()
-        CoreTests().testClosePointer()
+        CoreTests().testMiddleClick()
         CoreTests().testIslandGeometry()
         try CoreTests().testUnreadEvents()
         try CoreTests().testConversationOrder()
@@ -234,33 +234,38 @@ import OrcaCore
         precondition(!ConversationClosure.shouldRemember(confirmed: false, suppress: false))
     }
 
-    func testClosePointer() {
-        for kind in [ClosePointer.Kind.cross, .row] {
-            let a = ClosePointer.Target(agentID: "a", kind: kind)
-            let b = ClosePointer.Target(agentID: "b", kind: kind)
-            var pointer = ClosePointer()
-            // Same row at both endpoints closes exactly that row.
-            precondition(pointer.begin(kind: kind, candidates: [a]))
-            let success = pointer.end(kind: kind, candidates: [a])
-            precondition(success.consumed && success.target == a && !pointer.isCapturing)
-            // A poll, scroll or recycled view moved another row under the pointer.
-            precondition(pointer.begin(kind: kind, candidates: [a]))
-            let moved = pointer.end(kind: kind, candidates: [b])
-            precondition(moved.consumed && moved.target == nil)
-            // Overlap is never resolved by arbitrary monitor/registration order.
-            precondition(pointer.begin(kind: kind, candidates: [a, b]))
-            precondition(pointer.end(kind: kind, candidates: [a]).target == nil)
-            precondition(pointer.begin(kind: kind, candidates: [a]))
-            precondition(pointer.end(kind: kind, candidates: [a, a]).target == nil)
-            // A second click of a double click must not close the next row that moved up.
-            precondition(pointer.begin(kind: kind, candidates: [b], allowTarget: false))
-            precondition(pointer.end(kind: kind, candidates: [b]).target == nil)
-            // Mouse released outside the control, then another unrelated click.
-            precondition(pointer.begin(kind: kind, candidates: [a]))
-            precondition(pointer.end(kind: kind, candidates: []).target == nil)
-            precondition(!pointer.begin(kind: kind, candidates: []))
-            precondition(!pointer.end(kind: kind, candidates: [b]).consumed)
+    func testMiddleClick() {
+        let viewport = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let a = MiddleClickRow(agentID: "a", frame: CGRect(x: 10, y: -20, width: 380, height: 80))
+        let b = MiddleClickRow(agentID: "b", frame: CGRect(x: 10, y: 70, width: 380, height: 80))
+        let c = MiddleClickRow(agentID: "c", frame: CGRect(x: 10, y: 270, width: 380, height: 80))
+        let rows = [a, b, c]
+        func targets(_ x: CGFloat, _ y: CGFloat, in rows: [MiddleClickRow] = rows) -> [String] {
+            MiddleClickLayout.targets(at: CGPoint(x: x, y: y), viewport: viewport, rows: rows)
         }
+        checkEqual(targets(50, 30), ["a"])
+        checkEqual(targets(50, 100), ["b"])
+        checkEqual(targets(50, 280), ["c"])
+        checkEqual(targets(50, -10), [])
+        checkEqual(targets(50, 310), [])
+        checkEqual(targets(50, 65), []) // spacing between rows
+        checkEqual(targets(5, 100), []) // outside the row
+
+        var press = MiddleClickPress()
+        press.begin(candidates: targets(50, 100))
+        checkEqual(press.end(candidates: targets(50, 100)), "b")
+        checkEqual(press.end(candidates: targets(50, 100)), nil) // no second dispatch
+        press.begin(candidates: targets(50, 100))
+        checkEqual(press.end(candidates: targets(50, 30)), nil) // moved to another row
+        press.begin(candidates: targets(50, 100))
+        checkEqual(press.end(candidates: targets(50, 310)), nil) // released outside
+        let overlapping = rows + [MiddleClickRow(agentID: "ambiguous", frame: b.frame)]
+        press.begin(candidates: targets(50, 100, in: overlapping))
+        checkEqual(press.end(candidates: targets(50, 100)), nil)
+        press.begin(candidates: targets(50, 100))
+        checkEqual(press.end(candidates: targets(50, 100, in: overlapping)), nil)
+        press.begin(candidates: targets(50, 100), allowTarget: false)
+        checkEqual(press.end(candidates: targets(50, 100)), nil) // double click
     }
 
     func testNavigation() throws {

@@ -29,6 +29,7 @@ struct AgentList: View {
     var showNotchToggle = false
     /// nil = everything; a feed = only what was notified for it (opened from its chip in the bar).
     var feed: Feed?
+    @State private var rowFrames: [MiddleClickRow] = []
     private var shownAgents: [Agent] {
         feed == .agents ? store.agents.filter { $0.isNotified(unread: store.isUnread($0)) } : store.agents
     }
@@ -104,8 +105,17 @@ struct AgentList: View {
                             }
                         }
                     }
-                }.frame(maxHeight: 400)
-                    .background(CloseViewport())
+                }
+                .frame(maxHeight: 400)
+                .coordinateSpace(name: AgentScrollSpace.name)
+                .onPreferenceChange(AgentRowFrames.self) { rowFrames = $0 }
+                .background {
+                    MiddleClickViewport(rows: rowFrames, enabled: !store.closeBusy && !store.navigationInProgress) { id in
+                        store.requestClose(id: id)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
             }
             ForEach(Feed.allCases.filter { $0.inboxKind != nil && (feed == nil || feed == $0) }, id: \.self) { InboxSection(store: store, feed: $0) }
             if let feed, feed != .agents, store.items(feed).isEmpty { Text("Rien à traiter").foregroundStyle(.secondary).padding(.vertical, 20) }
@@ -196,11 +206,6 @@ private struct AgentRow: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .disabled(store.closeBusy || store.navigationInProgress || !store.canClose(agent))
-            .background {
-                if store.canClose(agent) {
-                    CloseClickArea(agentID: agent.id, kind: .cross, enabled: !store.closeBusy && !store.navigationInProgress) { store.requestClose(agent) }
-                }
-            }
             .accessibilityLabel("Fermer cette conversation : \(agent.title)")
             .help(store.canClose(agent) ? "Fermer la conversation (clic molette)" : agent.hasLivePty == false ? "Orca ne signale aucun terminal actif pour cette conversation" : "Fermeture non disponible pour cette conversation")
         }
@@ -213,7 +218,13 @@ private struct AgentRow: View {
         }
         .background {
             if store.canClose(agent) {
-                CloseClickArea(agentID: agent.id, kind: .row, enabled: !store.closeBusy && !store.navigationInProgress) { store.requestClose(agent) }
+                GeometryReader { geometry in
+                    Color.clear.preference(key: AgentRowFrames.self, value: [
+                        MiddleClickRow(agentID: agent.id, frame: geometry.frame(in: .named(AgentScrollSpace.name)))
+                    ])
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
         }
     }

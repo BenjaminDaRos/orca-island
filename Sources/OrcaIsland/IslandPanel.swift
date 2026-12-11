@@ -7,11 +7,6 @@ import OrcaCore
 /// A panel that can take keyboard focus without activating the app, so the arrow keys work while another app stays in front.
 private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true } }
 
-/// A click on an inactive Island is intentional, not merely a request to focus the app.
-private final class IslandHostingView<Content: View>: NSHostingView<Content> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
 @MainActor final class IslandPanel: NSObject {
     private let panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     private let store: Store
@@ -40,7 +35,7 @@ private final class IslandHostingView<Content: View>: NSHostingView<Content> {
             Task { @MainActor in self?.layout() }
         })
         // The panel never takes focus, so a click anywhere else only reaches us as a global event: fold the island.
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             let location = NSEvent.mouseLocation
             Task { @MainActor in
                 guard let self, self.expanded, !self.panel.frame.contains(location) else { return }
@@ -119,7 +114,7 @@ private final class IslandHostingView<Content: View>: NSHostingView<Content> {
             if let feed { self.store.keyboard = Keyboard(feed: feed) }
             self.layout()
         }
-        let hosting = IslandHostingView(rootView: view)
+        let hosting = NSHostingView(rootView: view)
         hosting.safeAreaRegions = []
         panel.contentView = hosting
         panel.setFrame(geometry.frame, display: true)

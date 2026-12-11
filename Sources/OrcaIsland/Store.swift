@@ -146,12 +146,12 @@ import OrcaCore
         let version = generation
         do {
             let inventory = try await CLI.call(["worktree", "ps", "--agent-wait"], as: Inventory.self)
-            guard version == generation, !CloseClickMonitor.shared.isCapturing else { return }
+            guard version == generation, NSEvent.pressedMouseButtons & 0b101 == 0 else { return }
             guard !inventory.truncated else { throw OrcaError.incomplete }
             accept(inventory.agents)
             if connection != "Orca connecté" { connection = "Orca connecté" }
         } catch {
-            guard version == generation, !CloseClickMonitor.shared.isCapturing else { return }
+            guard version == generation, NSEvent.pressedMouseButtons & 0b101 == 0 else { return }
             if connection != error.localizedDescription { connection = error.localizedDescription }
             let unknown = agents.map { var agent = $0; agent.state = .unknown; return agent }
             if agents != unknown { agents = unknown }
@@ -237,6 +237,11 @@ import OrcaCore
 
     func canClose(_ agent: Agent) -> Bool {
         demo || ConversationClosure.isSupported(agent)
+    }
+
+    func requestClose(id: String) {
+        guard let agent = uniqueCloseTarget(id) else { return }
+        requestClose(agent)
     }
 
     /// Capture the clicked identity synchronously; never resolve an array index after a refresh.
