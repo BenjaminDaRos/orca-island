@@ -165,6 +165,7 @@ import OrcaCore
         let previousUnread = unread
         let nextUnread = UnreadEvents.updated(unread, previous: old, agents: fetched, initialized: initialized)
         if unread != nextUnread { unread = nextUnread }
+        if !demo { removeNotifications(UnreadEvents.cleared(previousUnread, current: nextUnread)) }
         for agent in next where isUnread(agent) && !UnreadEvents.contains(agent, in: previousUnread) {
             if !demo && notifications && initialized && notificationEnabled(agent.state) { notify(agent) }
         }
@@ -233,6 +234,13 @@ import OrcaCore
         content.userInfo = ["agent": agent.id, "event": agent.eventID]
         if !silent { content.sound = .default }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: agent.eventID, content: content, trigger: nil))
+    }
+
+    private func removeNotifications(_ eventIDs: [String]) {
+        guard !eventIDs.isEmpty else { return }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: eventIDs)
+        center.removeDeliveredNotifications(withIdentifiers: eventIDs)
     }
 
     func canClose(_ agent: Agent) -> Bool {
@@ -323,10 +331,11 @@ import OrcaCore
         navigationInProgress = true
         defer { navigationInProgress = false }
         let targetEvent = event ?? agent.eventID
-        // A deliberate selection acknowledges the displayed event, not a newer event from a poll.
-        UnreadEvents.acknowledge(&unread, agentID: agent.id, eventID: targetEvent)
-        if !demo {
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [targetEvent])
+        // When Orca reports read status, wait for its next inventory instead of clearing optimistically.
+        // Otherwise acknowledge only the displayed event, not a newer event from a poll.
+        if let current = fetched.first(where: { $0.id == agent.id }),
+           UnreadEvents.acknowledge(&unread, agent: current, eventID: targetEvent), !demo {
+            removeNotifications([targetEvent])
             persist()
         }
         if demo {

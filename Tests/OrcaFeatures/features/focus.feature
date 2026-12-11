@@ -11,8 +11,8 @@ Feature: A chip opens only what was notified
   Scenario: A finished agent I have not read is notified
     Given a claude agent "Done" is done
     And its outcome is success
+    And it is unread
     When Orca Island reads the inventory
-    And the island has not read "Done"
     Then the agents feed shows 1 notified agent
 
   Scenario: A finished agent I have read is not notified
@@ -20,6 +20,42 @@ Feature: A chip opens only what was notified
     And its outcome is success
     When Orca Island reads the inventory
     Then the agents feed shows 0 notified agents
+
+  Scenario: Reading a conversation directly in Orca updates the Island badge and feed
+    Given a codex agent "Report A" is done
+    And its outcome is success
+    And it is unread
+    And a codex agent "Report B" is done
+    And its outcome is success
+    And it is unread
+    When Orca Island reads the inventory
+    Then the island counts 2 unread conversations
+    And the agents feed shows 2 notified agents
+    And the island counts 0 ordinary conversations
+    When Orca marks "Report A" as read
+    And Orca Island reads the inventory
+    Then the island counts 1 unread conversation
+    And the agents feed shows 1 notified agent
+    And the island counts 1 ordinary conversation
+    When Orca marks "Report B" as read
+    And Orca Island reads the inventory
+    Then the island counts 0 unread conversations
+    And the agents feed shows 0 notified agents
+    And the island counts 2 ordinary conversations
+    When Orca marks "Report A" as unread
+    And Orca Island reads the inventory
+    Then the island counts 1 unread conversation
+    And the agents feed shows 1 notified agent
+
+  Scenario: Reading a pending approval does not resolve it
+    Given a codex agent "Approval" is blocked
+    And it is unread
+    When Orca Island reads the inventory
+    Then the island counts 1 unread conversation
+    When Orca marks "Approval" as read
+    And Orca Island reads the inventory
+    Then the island counts 0 unread conversations
+    And the agents feed shows 1 notified agent
 
   Scenario: The agents chip shows the icon of the agent that waits
     Given a claude agent "Busy" is working
