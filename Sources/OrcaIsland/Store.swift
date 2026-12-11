@@ -13,6 +13,9 @@ import OrcaCore
     @Published var lastNavigation: String?
     @Published var demo = false
     @Published var navigationInProgress = false
+    @Published var confirmConversationClose = UserDefaults.standard.object(forKey: "confirmConversationClose") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(confirmConversationClose, forKey: "confirmConversationClose") }
+    }
     @Published var collapsedProjects = Set(UserDefaults.standard.stringArray(forKey: "collapsedProjects") ?? []) {
         didSet { UserDefaults.standard.set(collapsedProjects.sorted(), forKey: "collapsedProjects") }
     }
@@ -53,6 +56,7 @@ import OrcaCore
     private var initialized = false
     private var lastEvents: [String: String] = [:]
     private var refreshing = false
+    private var closing = false
     private var generation = 0
     private var loop: Task<Void, Never>?
 
@@ -130,7 +134,7 @@ import OrcaCore
     }
 
     func refresh() async {
-        guard !demo, !refreshing else { return }
+        guard !demo, !refreshing, !closing else { return }
         refreshing = true
         defer { refreshing = false }
         let version = generation
@@ -219,6 +223,61 @@ import OrcaCore
         content.userInfo = ["agent": agent.id, "event": agent.eventID]
         if !silent { content.sound = .default }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: agent.eventID, content: content, trigger: nil))
+    }
+
+    func canClose(_ agent: Agent) -> Bool {
+        demo || ConversationClosure.isSupported(agent)
+    }
+
+    func requestClose(_ agent: Agent) async {
+        guard !navigationInProgress, canClose(agent), agents.contains(where: { $0.id == agent.id }) else { return }
+        navigationInProgress = true
+        defer { navigationInProgress = false }
+        if confirmConversationClose {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Fermer cette conversation ?"
+            alert.informativeText = "« \(agent.title) » sera fermée dans Orca. L’agent peut être interrompu si une tâche est en cours."
+            alert.addButton(withTitle: "Non")
+            let yes = alert.addButton(withTitle: "Oui")
+            yes.keyEquivalent = ""
+            alert.buttons[0].keyEquivalent = "\r"
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "Ne plus demander de confirmation"
+            let confirmed = alert.runModal() == .alertSecondButtonReturn
+            guard confirmed else { return }
+            if ConversationClosure.shouldRemember(confirmed: confirmed, suppress: alert.suppressionButton?.state == .on) {
+                confirmConversationClose = false
+            }
+        }
+        error = nil
+        lastNavigation = nil
+        if demo {
+            accept(fetched.filter { $0.id != agent.id })
+            lastNavigation = "Fermeture simulée : " + agent.title
+            return
+        }
+
+        // Discard a poll that may have started before the close and suspend the next one.
+        closing = true
+        generation += 1
+        defer { closing = false }
+        do {
+            guard let session = agent.session else { throw OrcaError.navigation }
+            let selector = Navigation.worktreeSelector(for: agent)
+            let terminals = try await CLI.call(["terminal", "list", "--worktree", selector], as: Terminals.self)
+            let places = try await CLI.call(["agent", "show", "orca_session_id:" + session], as: Places.self)
+            guard let terminal = ConversationClosure.terminal(for: agent, places: places, terminals: terminals),
+                  let handle = terminal.handle else { throw OrcaError.navigation }
+            let result = try await CLI.call(["terminal", "close", "--terminal", handle], as: TerminalCloseResult.self)
+            guard ConversationClosure.confirms(result.close, terminal: terminal) else { throw OrcaError.failed }
+            // The acknowledgement names the exact killed terminal. Remove only that row; the next poll reconciles the inventory.
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [agent.eventID])
+            accept(fetched.filter { $0.id != agent.id })
+            lastNavigation = "Fermeture confirmée : " + agent.title
+        } catch {
+            self.error = error.localizedDescription + " — fermeture de la conversation non confirmée."
+        }
     }
 
     func navigate(_ agent: Agent, event: String? = nil) async {
