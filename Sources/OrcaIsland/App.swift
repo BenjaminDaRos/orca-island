@@ -94,6 +94,7 @@ struct AgentList: View {
                         }
                     }
                 }.frame(maxHeight: 400)
+                    .background(CloseViewport())
             }
             ForEach(Feed.allCases.filter { $0.inboxKind != nil && (feed == nil || feed == $0) }, id: \.self) { InboxSection(store: store, feed: $0) }
             if let feed, feed != .agents, store.items(feed).isEmpty { Text("Rien à traiter").foregroundStyle(.secondary).padding(.vertical, 20) }
@@ -103,7 +104,48 @@ struct AgentList: View {
                 Spacer()
                 Button("Quitter") { NSApp.terminate(nil) }.buttonStyle(.plain)
             }.font(.caption).foregroundStyle(.secondary)
-        }.padding(20).frame(width: 440).preferredColorScheme(.dark)
+        }
+        .padding(20).frame(width: 440)
+        .overlay {
+            if let agent = store.closeRequest {
+                ZStack {
+                    Color.black.opacity(0.65)
+                    CloseConfirmationView(store: store, agent: agent).id(agent.id)
+                        .padding(22)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .onDisappear { store.cancelClose() }
+    }
+}
+
+private struct CloseConfirmationView: View {
+    @ObservedObject var store: Store
+    let agent: Agent
+    @State private var suppress = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Fermer cette conversation ?", systemImage: "exclamationmark.triangle.fill")
+                .font(.headline)
+                .foregroundStyle(.orange)
+            Text(agent.title).font(.subheadline.weight(.semibold)).lineLimit(3)
+            Text(agent.project + " · " + agent.workspace).font(.caption).foregroundStyle(.secondary)
+            Text(store.demo ? "Cette fermeture est simulée." : "L’agent peut être interrompu si une tâche est en cours.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Ne plus demander de confirmation", isOn: $suppress).toggleStyle(.checkbox)
+                .font(.caption)
+            HStack {
+                Spacer()
+                Button("Non") { store.cancelClose() }.keyboardShortcut(.cancelAction)
+                Button("Oui", role: .destructive) { store.confirmClose(suppress: suppress) }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: 340)
+        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.15)) }
+        .shadow(radius: 14)
     }
 }
 
@@ -133,17 +175,22 @@ private struct AgentRow: View {
                     Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
-            }.buttonStyle(.plain).disabled(store.navigationInProgress).accessibilityHint("Ouvrir cette conversation dans Orca")
-            Button { Task { await store.requestClose(agent) } } label: {
-                Image(systemName: "xmark")
+            }.buttonStyle(.plain).disabled(store.navigationInProgress || store.closingAgentID == agent.id || store.closeRequest != nil).accessibilityHint("Ouvrir cette conversation dans Orca")
+            Button { store.requestClose(agent) } label: {
+                Image(systemName: store.closingAgentID == agent.id ? "hourglass" : "xmark")
                     .font(.caption.weight(.semibold))
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .disabled(store.navigationInProgress || !store.canClose(agent))
-            .accessibilityLabel("Fermer cette conversation")
+            .disabled(store.closeBusy || store.navigationInProgress || !store.canClose(agent))
+            .background {
+                if store.canClose(agent) {
+                    CloseClickArea(agentID: agent.id, kind: .cross, enabled: !store.closeBusy && !store.navigationInProgress) { store.requestClose(agent) }
+                }
+            }
+            .accessibilityLabel("Fermer cette conversation : \(agent.title)")
             .help(store.canClose(agent) ? "Fermer la conversation (clic molette)" : "Fermeture non disponible pour cette conversation")
         }
         .padding(8)
@@ -154,8 +201,8 @@ private struct AgentRow: View {
             }
         }
         .background {
-            if store.canClose(agent) && !store.navigationInProgress {
-                MiddleClickArea { Task { await store.requestClose(agent) } }
+            if store.canClose(agent) {
+                CloseClickArea(agentID: agent.id, kind: .row, enabled: !store.closeBusy && !store.navigationInProgress) { store.requestClose(agent) }
             }
         }
     }
@@ -261,6 +308,7 @@ struct SettingsView: View {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         Store.shared.start()
+        if CommandLine.arguments.contains("--demo") { Store.shared.setDemo(true) }
         island = IslandPanel(store: Store.shared)
     }
 }

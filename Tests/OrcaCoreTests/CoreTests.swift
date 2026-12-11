@@ -7,6 +7,7 @@ import OrcaCore
         try CoreTests().testEvidence()
         try CoreTests().testNavigation()
         try CoreTests().testConversationClosure()
+        CoreTests().testClosePointer()
         CoreTests().testIslandGeometry()
         try CoreTests().testUnreadEvents()
         try CoreTests().testConversationOrder()
@@ -201,6 +202,16 @@ import OrcaCore
         checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(remote)) == nil, true)
         let disconnected = exact.replacingOccurrences(of: "true", with: "false")
         checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(disconnected)) == nil, true)
+        let orphan = exact.replacingOccurrences(of: "\"connected\":true", with: "\"connected\":true,\"orphaned\":true")
+        checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(orphan)) == nil, true)
+        let duplicateHandle = sibling.replacingOccurrences(of: "sibling", with: "right")
+        checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(exact + "," + duplicateHandle)) == nil, true)
+        // Removal must be confirmed by a complete fresh list, not just a successful receipt.
+        checkEqual(ConversationClosure.isGone(resolved, from: try terminals(sibling)), true)
+        checkEqual(ConversationClosure.isGone(resolved, from: listed), false)
+        checkEqual(ConversationClosure.isGone(resolved, from: try terminals(sibling, truncated: true)), false)
+        let replacement = exact.replacingOccurrences(of: "right", with: "replacement")
+        checkEqual(ConversationClosure.isGone(resolved, from: try terminals(replacement)), false)
         func receipt(_ handle: String, _ tab: String, _ killed: Bool) throws -> TerminalClose {
             try JSONDecoder().decode(TerminalCloseResult.self, from: Data("""
             {"close":{"handle":"\(handle)","tabId":"\(tab)","ptyKilled":\(killed)}}
@@ -214,6 +225,32 @@ import OrcaCore
         precondition(!ConversationClosure.shouldRemember(confirmed: false, suppress: true))
         precondition(!ConversationClosure.shouldRemember(confirmed: true, suppress: false))
         precondition(!ConversationClosure.shouldRemember(confirmed: false, suppress: false))
+    }
+
+    func testClosePointer() {
+        for kind in [ClosePointer.Kind.cross, .row] {
+            let a = ClosePointer.Target(agentID: "a", kind: kind)
+            let b = ClosePointer.Target(agentID: "b", kind: kind)
+            var pointer = ClosePointer()
+            // Same row at both endpoints closes exactly that row.
+            precondition(pointer.begin(kind: kind, candidates: [a]))
+            let success = pointer.end(kind: kind, candidates: [a])
+            precondition(success.consumed && success.target == a && !pointer.isCapturing)
+            // A poll, scroll or recycled view moved another row under the pointer.
+            precondition(pointer.begin(kind: kind, candidates: [a]))
+            let moved = pointer.end(kind: kind, candidates: [b])
+            precondition(moved.consumed && moved.target == nil)
+            // Overlap is never resolved by arbitrary monitor/registration order.
+            precondition(pointer.begin(kind: kind, candidates: [a, b]))
+            precondition(pointer.end(kind: kind, candidates: [a]).target == nil)
+            precondition(pointer.begin(kind: kind, candidates: [a]))
+            precondition(pointer.end(kind: kind, candidates: [a, a]).target == nil)
+            // Mouse released outside the control, then another unrelated click.
+            precondition(pointer.begin(kind: kind, candidates: [a]))
+            precondition(pointer.end(kind: kind, candidates: []).target == nil)
+            precondition(!pointer.begin(kind: kind, candidates: []))
+            precondition(!pointer.end(kind: kind, candidates: [b]).consumed)
+        }
     }
 
     func testNavigation() throws {

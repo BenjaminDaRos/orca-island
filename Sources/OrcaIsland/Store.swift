@@ -13,8 +13,11 @@ import OrcaCore
     @Published var lastNavigation: String?
     @Published var demo = false
     @Published var navigationInProgress = false
+    @Published private(set) var closeRequest: Agent?
+    @Published private(set) var closingAgentID: String?
+    var closeBusy: Bool { closeRequest != nil || closingAgentID != nil }
     @Published var confirmConversationClose = UserDefaults.standard.object(forKey: "confirmConversationClose") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(confirmConversationClose, forKey: "confirmConversationClose") }
+        didSet { if !demo { UserDefaults.standard.set(confirmConversationClose, forKey: "confirmConversationClose") } }
     }
     @Published var collapsedProjects = Set(UserDefaults.standard.stringArray(forKey: "collapsedProjects") ?? []) {
         didSet { UserDefaults.standard.set(collapsedProjects.sorted(), forKey: "collapsedProjects") }
@@ -56,7 +59,6 @@ import OrcaCore
     private var initialized = false
     private var lastEvents: [String: String] = [:]
     private var refreshing = false
-    private var closing = false
     private var generation = 0
     private var loop: Task<Void, Never>?
 
@@ -85,6 +87,7 @@ import OrcaCore
     func perform(_ action: Keyboard.Action) {
         switch action {
         case .open(.agents, let i):
+            guard notifiedAgents.indices.contains(i) else { return }
             let agent = notifiedAgents[i]
             Task { await navigate(agent) }
         case .open(let feed, let i): open(items(feed)[i])
@@ -126,7 +129,10 @@ import OrcaCore
         lastEvents = UserDefaults.standard.dictionary(forKey: "lastEvents") as? [String: String] ?? [:]
         loop = Task {
             while !Task.isCancelled {
-                inbox = Inbox.read()
+                if !demo {
+                    let nextInbox = Inbox.read()
+                    if inbox != nextInbox { inbox = nextInbox }
+                }
                 await refresh()
                 try? await Task.sleep(for: .seconds(connection == "Orca connecté" ? 5 : 15))
             }
@@ -134,20 +140,21 @@ import OrcaCore
     }
 
     func refresh() async {
-        guard !demo, !refreshing, !closing else { return }
+        guard !demo, !refreshing, closingAgentID == nil else { return }
         refreshing = true
         defer { refreshing = false }
         let version = generation
         do {
             let inventory = try await CLI.call(["worktree", "ps", "--agent-wait"], as: Inventory.self)
-            guard version == generation else { return }
+            guard version == generation, !CloseClickMonitor.shared.isCapturing else { return }
             guard !inventory.truncated else { throw OrcaError.incomplete }
             accept(inventory.agents)
-            connection = "Orca connecté"
+            if connection != "Orca connecté" { connection = "Orca connecté" }
         } catch {
-            guard version == generation else { return }
-            connection = error.localizedDescription
-            agents = agents.map { var agent = $0; agent.state = .unknown; return agent }
+            guard version == generation, !CloseClickMonitor.shared.isCapturing else { return }
+            if connection != error.localizedDescription { connection = error.localizedDescription }
+            let unknown = agents.map { var agent = $0; agent.state = .unknown; return agent }
+            if agents != unknown { agents = unknown }
         }
     }
 
@@ -156,14 +163,15 @@ import OrcaCore
         fetched = next
         let next = visibleAgents(next, hiding: hiddenProjects)
         let previousUnread = unread
-        unread = UnreadEvents.updated(unread, previous: old, agents: fetched, initialized: initialized)
+        let nextUnread = UnreadEvents.updated(unread, previous: old, agents: fetched, initialized: initialized)
+        if unread != nextUnread { unread = nextUnread }
         for agent in next where isUnread(agent) && !UnreadEvents.contains(agent, in: previousUnread) {
             if !demo && notifications && initialized && notificationEnabled(agent.state) { notify(agent) }
         }
-        agents = next
+        if agents != next { agents = next }
         lastEvents = Dictionary(fetched.map { ($0.id, $0.eventID) }, uniquingKeysWith: { first, _ in first })
         initialized = true
-        persist()
+        if old != lastEvents || previousUnread != unread { persist() }
     }
 
     private func persist() {
@@ -173,7 +181,7 @@ import OrcaCore
     }
 
     func setDemo(_ value: Bool) {
-        guard !navigationInProgress else { return }
+        guard !navigationInProgress, !closeBusy else { return }
         generation += 1
         error = nil
         lastNavigation = nil
@@ -183,6 +191,7 @@ import OrcaCore
         agents = []
         lastEvents = [:]
         if value {
+            inbox = []
             connection = "MODE DÉMONSTRATION"
             initialized = true
             accept(AgentState.allCases.enumerated().map { index, state in
@@ -195,6 +204,7 @@ import OrcaCore
             })
         } else {
             connection = "Connexion…"
+            confirmConversationClose = UserDefaults.standard.object(forKey: "confirmConversationClose") as? Bool ?? true
             unread = UserDefaults.standard.dictionary(forKey: "unread") as? [String: String] ?? [:]
             lastEvents = UserDefaults.standard.dictionary(forKey: "lastEvents") as? [String: String] ?? [:]
         }
@@ -229,39 +239,52 @@ import OrcaCore
         demo || ConversationClosure.isSupported(agent)
     }
 
-    func requestClose(_ agent: Agent) async {
-        guard !navigationInProgress, canClose(agent), agents.contains(where: { $0.id == agent.id }) else { return }
-        navigationInProgress = true
-        defer { navigationInProgress = false }
-        if confirmConversationClose {
-            let alert = NSAlert()
-            alert.alertStyle = .warning
-            alert.messageText = "Fermer cette conversation ?"
-            alert.informativeText = "« \(agent.title) » sera fermée dans Orca. L’agent peut être interrompu si une tâche est en cours."
-            alert.addButton(withTitle: "Non")
-            let yes = alert.addButton(withTitle: "Oui")
-            yes.keyEquivalent = ""
-            alert.buttons[0].keyEquivalent = "\r"
-            alert.showsSuppressionButton = true
-            alert.suppressionButton?.title = "Ne plus demander de confirmation"
-            let confirmed = alert.runModal() == .alertSecondButtonReturn
-            guard confirmed else { return }
-            if ConversationClosure.shouldRemember(confirmed: confirmed, suppress: alert.suppressionButton?.state == .on) {
-                confirmConversationClose = false
-            }
+    /// Capture the clicked identity synchronously; never resolve an array index after a refresh.
+    func requestClose(_ agent: Agent) {
+        guard !closeBusy, !navigationInProgress, canClose(agent) else { return }
+        guard agents.filter({ $0.id == agent.id }).count == 1 else {
+            error = "Conversation déplacée ou indisponible — fermeture annulée."
+            return
         }
         error = nil
         lastNavigation = nil
+        if confirmConversationClose {
+            closeRequest = agent
+        } else {
+            startClose(agent)
+        }
+    }
+
+    func cancelClose() { closeRequest = nil }
+
+    func confirmClose(suppress: Bool) {
+        guard let agent = closeRequest else { return }
+        closeRequest = nil
+        guard agents.filter({ $0.id == agent.id }).count == 1 else {
+            error = "Conversation déplacée ou indisponible — fermeture annulée."
+            return
+        }
+        if ConversationClosure.shouldRemember(confirmed: true, suppress: suppress) {
+            confirmConversationClose = false
+        }
+        startClose(agent)
+    }
+
+    private func startClose(_ agent: Agent) {
+        guard closingAgentID == nil else { return }
+        closingAgentID = agent.id
+        // Invalidate a poll started before the operation. Only the actual close suspends polling.
+        generation += 1
+        Task { await close(agent) }
+    }
+
+    private func close(_ agent: Agent) async {
+        defer { closingAgentID = nil }
         if demo {
             accept(fetched.filter { $0.id != agent.id })
             lastNavigation = "Fermeture simulée : " + agent.title
             return
         }
-
-        // Discard a poll that may have started before the close and suspend the next one.
-        closing = true
-        generation += 1
-        defer { closing = false }
         do {
             guard let session = agent.session else { throw OrcaError.navigation }
             let selector = Navigation.worktreeSelector(for: agent)
@@ -271,17 +294,19 @@ import OrcaCore
                   let handle = terminal.handle else { throw OrcaError.navigation }
             let result = try await CLI.call(["terminal", "close", "--terminal", handle], as: TerminalCloseResult.self)
             guard ConversationClosure.confirms(result.close, terminal: terminal) else { throw OrcaError.failed }
-            // The acknowledgement names the exact killed terminal. Remove only that row; the next poll reconciles the inventory.
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [agent.eventID])
+            let current = try await CLI.call(["terminal", "list", "--worktree", selector], as: Terminals.self)
+            guard ConversationClosure.isGone(terminal, from: current) else { throw OrcaError.failed }
+            let eventIDs = fetched.filter { $0.id == agent.id }.map(\.eventID) + [agent.eventID]
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: eventIDs)
             accept(fetched.filter { $0.id != agent.id })
             lastNavigation = "Fermeture confirmée : " + agent.title
         } catch {
-            self.error = error.localizedDescription + " — fermeture de la conversation non confirmée."
+            self.error = error.localizedDescription + " — fermeture de « " + agent.title + " » non confirmée."
         }
     }
 
     func navigate(_ agent: Agent, event: String? = nil) async {
-        guard !navigationInProgress else { return }
+        guard !navigationInProgress, closeRequest == nil, closingAgentID != agent.id else { return }
         error = nil
         lastNavigation = nil
         navigationInProgress = true

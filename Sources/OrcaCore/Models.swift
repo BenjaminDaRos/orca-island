@@ -157,6 +157,7 @@ public struct Terminal: Decodable, Sendable {
     public let handle, tabId, leafId, worktreeId: String?
     public let connected: Bool
     public let executionHostId: String?
+    public let orphaned: Bool?
 }
 public struct FocusResult: Decodable, Sendable {
     public let focus: Focus
