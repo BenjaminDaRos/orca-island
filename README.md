@@ -28,6 +28,7 @@ Le script compile dans un worktree jetable, copie l'app dans `~/Applications` et
 - [Architecture](ARCHITECTURE.md)
 - [Faisabilité et preuves](docs/ORCA-INTEGRATION.md)
 - [Roadmap](ROADMAP.md)
+- [Mise à jour automatique toutes les heures (optionnel)](docs/AUTO-UPDATE.md)
 
 ## Confidentialité
 Aucun service distant, pas d'accès aux fichiers de conversation, pas de télémétrie. Le CLI Orca renvoie des métadonnées et des extraits de conversations ; seuls les champs nécessaires à l'affichage sont décodés. Les identifiants d'événements sont stockés localement pour dédupliquer les notifications.
