@@ -5,6 +5,7 @@ import OrcaCore
 @main struct CoreTests {
     static func main() throws {
         try CoreTests().testEvidence()
+        try CoreTests().testConversationDetails()
         try CoreTests().testNavigation()
         try CoreTests().testConversationClosure()
         CoreTests().testMiddleClick()
@@ -39,6 +40,19 @@ import OrcaCore
         checkEqual(try row("blocked", extra: ",\"programStatus\":{\"state\":\"blocked\",\"kind\":\"question\"}").classification, .needsInput)
         checkEqual(try row("working", extra: ",\"activity\":{\"status\":\"unverifiable\"}").classification, .unknown)
     }
+    func testConversationDetails() throws {
+        let inventory = try JSONDecoder().decode(Inventory.self, from: Data("""
+        {"truncated":false,"worktrees":[
+            {"worktreeId":"w","displayName":"main","repo":"Project","hostId":"local","agents":[
+                {"paneKey":"running","state":"working","stateStartedAt":1000,"toolName":"Bash"},
+                {"paneKey":"blocked","state":"blocked","stateStartedAt":2000,"toolName":"Bash",
+                 "programStatus":{"state":"blocked","kind":"permission","message":"Waiting for confirmation"}}
+            ]}
+        ]}
+        """.utf8))
+        checkEqual(inventory.agents.map(\.detail), [nil, "Waiting for confirmation"])
+    }
+
     func testConversationOrder() throws {
         func agent(_ id: String, _ project: String, _ state: AgentState, _ timestamp: Double) -> Agent {
             Agent(session: id, pane: "pane", workspaceID: project, title: id,
@@ -69,6 +83,12 @@ import OrcaCore
         checkEqual(ordered[1].agents, [tieA, tieB])
         checkEqual(ConversationProject.ordered(from: Array(tied.reversed())), ordered)
         checkEqual(ConversationProject.ordered(from: []), [])
+        // Flat order interleaves projects and includes rows in folded groups.
+        let mixed = [old, recent, other, middle, tieA]
+        checkEqual(agentOrder(mixed, collapsed: [], groupedByProject: false), [tieA, other, recent, middle, old])
+        checkEqual(agentOrder(Array(mixed.reversed()), collapsed: ["Z"], groupedByProject: false),
+                   [tieA, other, recent, middle, old])
+        checkEqual(agentOrder(mixed, collapsed: ["Z"]), [other])
         // Orca can update a running conversation without changing its stateStartedAt.
         let inventory = try JSONDecoder().decode(Inventory.self, from: Data("""
         {"truncated":false,"worktrees":[

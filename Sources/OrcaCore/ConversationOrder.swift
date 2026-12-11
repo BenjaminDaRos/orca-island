@@ -7,10 +7,7 @@ public struct ConversationProject: Identifiable, Equatable, Sendable {
 
     public static func ordered(from agents: [Agent]) -> [ConversationProject] {
         Dictionary(grouping: agents, by: \.project).map { project, rows in
-            ConversationProject(id: project, agents: rows.sorted {
-                if $0.lastActivity != $1.lastActivity { return $0.lastActivity > $1.lastActivity }
-                return $0.id < $1.id
-            })
+            ConversationProject(id: project, agents: orderedByActivity(rows))
         }.sorted {
             // Every group is nonempty. Use Orca's activity timestamps, not the polling time.
             let lhs = $0.agents[0].lastActivity
@@ -18,6 +15,21 @@ public struct ConversationProject: Identifiable, Equatable, Sendable {
             if lhs != rhs { return lhs > rhs }
             return $0.id < $1.id
         }
+    }
+}
+
+/// Agents in display order. Folded projects are skipped in the grouped view.
+public func agentOrder(_ agents: [Agent], collapsed: Set<String>, groupedByProject: Bool = true) -> [Agent] {
+    if groupedByProject {
+        return ConversationProject.ordered(from: agents).filter { !collapsed.contains($0.id) }.flatMap(\.agents)
+    }
+    return orderedByActivity(agents)
+}
+
+private func orderedByActivity(_ agents: [Agent]) -> [Agent] {
+    agents.sorted {
+        if $0.lastActivity != $1.lastActivity { return $0.lastActivity > $1.lastActivity }
+        return $0.id < $1.id
     }
 }
 

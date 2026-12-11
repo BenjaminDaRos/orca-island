@@ -19,6 +19,9 @@ import OrcaCore
     @Published var confirmConversationClose = UserDefaults.standard.object(forKey: "confirmConversationClose") as? Bool ?? true {
         didSet { if !demo { UserDefaults.standard.set(confirmConversationClose, forKey: "confirmConversationClose") } }
     }
+    @Published var groupConversationsByProject = UserDefaults.standard.object(forKey: "groupConversationsByProject") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(groupConversationsByProject, forKey: "groupConversationsByProject") }
+    }
     @Published var collapsedProjects = Set(UserDefaults.standard.stringArray(forKey: "collapsedProjects") ?? []) {
         didSet { UserDefaults.standard.set(collapsedProjects.sorted(), forKey: "collapsedProjects") }
     }
@@ -69,9 +72,11 @@ import OrcaCore
 
     @Published var keyboard = Keyboard(feed: .agents)
     @Published var keyboardActive = false
+    var pendingAgents: [Agent] { agents.filter { $0.isNotified(unread: isUnread($0)) } }
+
     /// Agents notified, in the order the list shows them: what the arrow keys walk through in the agents feed.
     var notifiedAgents: [Agent] {
-        agentOrder(agents.filter { $0.isNotified(unread: isUnread($0)) }, collapsed: collapsedProjects)
+        agentOrder(pendingAgents, collapsed: collapsedProjects, groupedByProject: groupConversationsByProject)
     }
     var keyCounts: [Feed: Int] { [.agents: notifiedAgents.count, .slack: items(.slack).count, .github: items(.github).count] }
     private func selectedRow(_ feed: Feed, count: Int) -> Int? {

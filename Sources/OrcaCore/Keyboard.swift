@@ -50,8 +50,3 @@ public struct Keyboard: Equatable, Sendable {
         return .none
     }
 }
-
-/// Agents in the order the list shows them (latest activity), folded projects left out.
-public func agentOrder(_ agents: [Agent], collapsed: Set<String>) -> [Agent] {
-    ConversationProject.ordered(from: agents).filter { !collapsed.contains($0.id) }.flatMap(\.agents)
-}

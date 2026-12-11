@@ -95,7 +95,7 @@ public struct Inventory: Decodable, Sendable {
                       title: row.conversationName ?? row.activity?.title ?? row.displayName ?? row.taskTitle ?? row.agentType?.capitalized ?? "Agent",
                       project: workspace.repo, workspace: workspace.displayName,
                       state: row.classification, since: Date(timeIntervalSince1970: row.stateStartedAt / 1000),
-                      detail: row.programStatus?.message ?? row.toolName, kind: AgentKind(row.agentType),
+                      detail: row.programStatus?.message, kind: AgentKind(row.agentType),
                       lastActivity: row.updatedAt.map { Date(timeIntervalSince1970: $0 / 1000) },
                       sourceUnread: row.activity?.unread, hasLivePty: row.hasLivePty)
             }
@@ -109,7 +109,7 @@ public struct Workspace: Decodable, Sendable {
 }
 public struct Row: Decodable, Sendable {
     let paneKey, state: String
-    let orcaSessionId, agentType, conversationName, displayName, taskTitle, toolName, lastAssistantMessage: String?
+    let orcaSessionId, agentType, conversationName, displayName, taskTitle, lastAssistantMessage: String?
     let stateStartedAt: Double
     let updatedAt: Double?
     let mainAgent: Outcome?
