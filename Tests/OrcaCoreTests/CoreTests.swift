@@ -157,6 +157,13 @@ import OrcaCore
         let large = IslandGeometry(screen: laptop, visible: laptop, notch: notch, expanded: false, scale: 1.5)
         checkEqual(large.frame.width, 179 + 2 * 129)
         checkEqual(large.chipWidth, 90)
+        let wide = IslandGeometry(screen: laptop, visible: laptop, notch: notch, expanded: false, chips: 3, widthFactor: 1.5)
+        checkEqual(wide.chipWidth, 90)
+        checkEqual(wide.frame.width, 179 + 2 * (3 * 90 + 4))
+        let tall = IslandGeometry(screen: external, visible: visible, notch: nil, expanded: false, heightFactor: 1.5)
+        checkEqual(tall.frame.height, 48)
+        let thin = IslandGeometry(screen: laptop, visible: laptop, notch: notch, expanded: false, heightFactor: 0.5)
+        checkEqual(thin.frame.height, 32)
     }
     func testNavigation() throws {
         let agent = Agent(session: "session", pane: "tab:leaf", workspaceID: "workspace", title: "A", project: "P", workspace: "W", state: .working, since: Date())

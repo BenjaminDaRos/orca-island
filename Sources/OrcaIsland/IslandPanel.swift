@@ -28,7 +28,7 @@ private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true }
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        cancellable = store.$notch.combineLatest(store.$screenName).combineLatest(store.$barScale).sink { [weak self] _ in
+        cancellable = store.$notch.combineLatest(store.$screenName).combineLatest(store.$barScale).combineLatest(store.$barWidth).combineLatest(store.$barHeight).sink { [weak self] _ in
             Task { @MainActor in self?.layout() }
         }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -94,7 +94,7 @@ private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true }
             notch = CGRect(x: left.maxX, y: screen.frame.maxY - screen.safeAreaInsets.top,
                            width: right.minX - left.maxX, height: screen.safeAreaInsets.top)
         }
-        let geometry = IslandGeometry(screen: screen.frame, visible: screen.visibleFrame, notch: notch, expanded: expanded, chips: Feed.allCases.count, scale: store.barScale)
+        let geometry = IslandGeometry(screen: screen.frame, visible: screen.visibleFrame, notch: notch, expanded: expanded, chips: Feed.allCases.count, scale: store.barScale, widthFactor: store.barWidth, heightFactor: store.barHeight)
         let view = IslandView(store: store, expanded: expanded, feed: selected, geometry: geometry) { [weak self] feed in
             guard let self else { return }
             // A chip opens what was notified for it; clicking it again folds. nil = the whole list (right wing).
