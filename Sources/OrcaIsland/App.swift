@@ -31,7 +31,7 @@ struct AgentList: View {
     var feed: Feed?
     @State private var rowFrames: [MiddleClickRow] = []
     private var shownAgents: [Agent] {
-        feed == .agents ? store.agents.filter { $0.isNotified(unread: store.isUnread($0)) } : store.agents
+        feed == .agents ? store.pendingAgents : store.agents
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -67,41 +67,12 @@ struct AgentList: View {
                 Text(feed == nil ? "Aucun agent détecté" : "Rien à traiter côté agents").foregroundStyle(.secondary).padding(.vertical, 20)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        ForEach(ConversationProject.ordered(from: shownAgents)) { group in
-                            let project = group.id
-                            let agents = group.agents
-                            DisclosureGroup(isExpanded: Binding(
-                                get: { !store.collapsedProjects.contains(project) },
-                                set: { expanded in
-                                    if expanded { store.collapsedProjects.remove(project) }
-                                    else { store.collapsedProjects.insert(project) }
-                                }
-                            )) {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    ForEach(agents) { agent in
-                                        AgentRow(store: store, agent: agent)
-                                    }
-                                }.padding(.top, 8)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "folder.fill").foregroundStyle(.secondary)
-                                    Text(project).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    Text("\(agents.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                    Spacer()
-                                    let needsYou = agents.filter { $0.state.needsPerson }.count
-                                    if needsYou > 0 {
-                                        Label("\(needsYou)", systemImage: "exclamationmark.bubble.fill")
-                                            .foregroundStyle(AgentState.attention.color)
-                                            .accessibilityLabel("\(needsYou) nécessitent une intervention")
-                                    }
-                                    let unread = agents.filter { store.isUnread($0) }.count
-                                    if unread > 0 {
-                                        Label("\(unread)", systemImage: "circle.fill")
-                                            .foregroundStyle(.orange)
-                                            .accessibilityLabel("\(unread) non lus")
-                                    }
-                                }.font(.caption.monospacedDigit())
+                    if store.groupConversationsByProject {
+                        groupedConversations
+                    } else {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(agentOrder(shownAgents, collapsed: store.collapsedProjects, groupedByProject: false)) { agent in
+                                AgentRow(store: store, agent: agent, showsProject: true)
                             }
                         }
                     }
@@ -139,6 +110,47 @@ struct AgentList: View {
         .preferredColorScheme(.dark)
         .onDisappear { store.cancelClose() }
     }
+
+    private var groupedConversations: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(ConversationProject.ordered(from: shownAgents)) { group in
+                let project = group.id
+                let agents = group.agents
+                DisclosureGroup(isExpanded: Binding(
+                    get: { !store.collapsedProjects.contains(project) },
+                    set: { expanded in
+                        if expanded { store.collapsedProjects.remove(project) }
+                        else { store.collapsedProjects.insert(project) }
+                    }
+                )) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(agents) { agent in
+                            AgentRow(store: store, agent: agent)
+                        }
+                    }.padding(.top, 8)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "folder.fill").foregroundStyle(.secondary)
+                        Text(project).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text("\(agents.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Spacer()
+                        let needsYou = agents.filter { $0.state.needsPerson }.count
+                        if needsYou > 0 {
+                            Label("\(needsYou)", systemImage: "exclamationmark.bubble.fill")
+                                .foregroundStyle(AgentState.attention.color)
+                                .accessibilityLabel("\(needsYou) nécessitent une intervention")
+                        }
+                        let unread = agents.filter { store.isUnread($0) }.count
+                        if unread > 0 {
+                            Label("\(unread)", systemImage: "circle.fill")
+                                .foregroundStyle(.orange)
+                                .accessibilityLabel("\(unread) non lus")
+                        }
+                    }.font(.caption.monospacedDigit())
+                }
+            }
+        }
+    }
 }
 
 private struct CloseConfirmationView: View {
@@ -174,9 +186,11 @@ private struct CloseConfirmationView: View {
 private struct AgentRow: View {
     @ObservedObject var store: Store
     let agent: Agent
+    var showsProject = false
     var body: some View {
         let state = agent.state
         let unread = store.isUnread(agent)
+        let context = showsProject ? "\(agent.project) · \(agent.workspace)" : agent.workspace
         HStack(spacing: 8) {
             Button { Task { await store.navigate(agent) } } label: {
                 HStack(spacing: 10) {
@@ -184,7 +198,7 @@ private struct AgentRow: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
                             .foregroundStyle(unread ? Color.orange : Color.primary)
-                        Text(agent.workspace).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(context).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(context)
                         Text(state.rawValue).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
                         if let detail = agent.detail {
                             Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
@@ -289,6 +303,9 @@ struct SettingsView: View {
                 Toggle("Mode démonstration (agents fictifs)", isOn: Binding(get: { store.demo }, set: { store.setDemo($0) }))
                 Button("Actualiser") { Task { await store.refresh() } }
                 Toggle("Confirmer la fermeture des conversations", isOn: $store.confirmConversationClose)
+            }
+            Section("Conversations") {
+                Toggle("Regrouper les conversations par projet", isOn: $store.groupConversationsByProject)
             }
             Section("Projets affichés") {
                 ForEach(store.knownProjects, id: \.self) { project in

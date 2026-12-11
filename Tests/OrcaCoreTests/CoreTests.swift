@@ -69,6 +69,12 @@ import OrcaCore
         checkEqual(ordered[1].agents, [tieA, tieB])
         checkEqual(ConversationProject.ordered(from: Array(tied.reversed())), ordered)
         checkEqual(ConversationProject.ordered(from: []), [])
+        // Flat order interleaves projects and includes rows in folded groups.
+        let mixed = [old, recent, other, middle, tieA]
+        checkEqual(agentOrder(mixed, collapsed: [], groupedByProject: false), [tieA, other, recent, middle, old])
+        checkEqual(agentOrder(Array(mixed.reversed()), collapsed: ["Z"], groupedByProject: false),
+                   [tieA, other, recent, middle, old])
+        checkEqual(agentOrder(mixed, collapsed: ["Z"]), [other])
         // Orca can update a running conversation without changing its stateStartedAt.
         let inventory = try JSONDecoder().decode(Inventory.self, from: Data("""
         {"truncated":false,"worktrees":[
