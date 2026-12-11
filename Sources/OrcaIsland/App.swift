@@ -191,26 +191,26 @@ private struct AgentRow: View {
     var body: some View {
         let state = agent.state
         let unread = store.isUnread(agent)
-        let project = Text(agent.project).fontWeight(.semibold).foregroundStyle(Color.primary)
-        let workspace = Text(agent.workspace)
-        let context = showsProject ? Text("\(project) · \(workspace)") : workspace
-        HStack(spacing: 8) {
+        HStack(alignment: showsProject ? .top : .center, spacing: 8) {
             Button { Task { await store.navigate(agent) } } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: state.icon).foregroundStyle(state.color).frame(width: 22)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                            .foregroundStyle(unread ? Color.orange : Color.primary)
-                        context.font(.caption).foregroundStyle(.secondary).lineLimit(1).help(context)
-                        Text(state.rawValue).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
-                        if let detail = agent.detail {
-                            Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                VStack(alignment: .leading, spacing: 4) {
+                    if showsProject { projectHeader }
+                    HStack(spacing: 10) {
+                        Image(systemName: state.icon).foregroundStyle(state.color).frame(width: 22)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(agent.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                                .foregroundStyle(unread ? Color.orange : Color.primary)
+                            if !showsProject { workspaceLabel }
+                            Text(state.rawValue).font(.caption2.weight(.semibold)).foregroundStyle(state.color)
+                            if let detail = agent.detail {
+                                Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                            }
                         }
+                        Spacer(minLength: 8)
+                        if unread { Circle().fill(.orange).frame(width: 6, height: 6).accessibilityLabel("Non lue") }
+                        Text(agent.lastActivity, style: .relative).font(.caption2).foregroundStyle(.secondary)
+                        Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
                     }
-                    Spacer(minLength: 8)
-                    if unread { Circle().fill(.orange).frame(width: 6, height: 6).accessibilityLabel("Non lue") }
-                    Text(agent.lastActivity, style: .relative).font(.caption2).foregroundStyle(.secondary)
-                    Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(store.navigationInProgress || store.closingAgentID == agent.id || store.closeRequest != nil).accessibilityHint("Ouvrir cette conversation dans Orca")
@@ -244,6 +244,23 @@ private struct AgentRow: View {
                 .accessibilityHidden(true)
             }
         }
+    }
+
+    private var projectHeader: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(agent.project)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color(red: 0.43, green: 0.73, blue: 1))
+                .lineLimit(1)
+                .help(agent.project)
+            Spacer(minLength: 0)
+            workspaceLabel.truncationMode(.middle)
+        }
+        .frame(minHeight: 24)
+    }
+
+    private var workspaceLabel: some View {
+        Text(agent.workspace).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(agent.workspace)
     }
 }
 
