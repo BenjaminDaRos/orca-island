@@ -194,6 +194,13 @@ import OrcaCore
             precondition(ConversationClosure.terminal(for: invalid, places: places, terminals: listed) == nil)
         }
         precondition(!ConversationClosure.isSupported(agent(session: nil)))
+        let noTerminal = try JSONDecoder().decode(Inventory.self, from: Data("""
+        {"truncated":false,"worktrees":[{"worktreeId":"workspace","displayName":"main","repo":"Demo","hostId":"local","agents":[
+            {"paneKey":"tab:leaf","orcaSessionId":"session","state":"done","stateStartedAt":1000,"hasLivePty":false}
+        ]}]}
+        """.utf8)).agents[0]
+        checkEqual(noTerminal.hasLivePty, false)
+        precondition(!ConversationClosure.isSupported(noTerminal))
         precondition(!ConversationClosure.isSupported(agent(pane: "structured-agent-session-native")))
         checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(sibling)) == nil, true)
         checkEqual(ConversationClosure.terminal(for: target, places: places, terminals: try terminals(exact, truncated: true)) == nil, true)
@@ -245,6 +252,9 @@ import OrcaCore
             precondition(pointer.end(kind: kind, candidates: [a]).target == nil)
             precondition(pointer.begin(kind: kind, candidates: [a]))
             precondition(pointer.end(kind: kind, candidates: [a, a]).target == nil)
+            // A second click of a double click must not close the next row that moved up.
+            precondition(pointer.begin(kind: kind, candidates: [b], allowTarget: false))
+            precondition(pointer.end(kind: kind, candidates: [b]).target == nil)
             // Mouse released outside the control, then another unrelated click.
             precondition(pointer.begin(kind: kind, candidates: [a]))
             precondition(pointer.end(kind: kind, candidates: []).target == nil)

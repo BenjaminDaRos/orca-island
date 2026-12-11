@@ -47,9 +47,20 @@ struct AgentList: View {
                     .toggleStyle(.switch)
                 ScreenPicker(store: store)
             }
-            Text(store.connection).font(.caption).foregroundStyle(store.demo ? .orange : .secondary)
-            if let error = store.error { Text(error).font(.caption).foregroundStyle(.red) }
-            else if let result = store.lastNavigation { Text(result).font(.caption).foregroundStyle(.green) }
+            // Keep the list at the same vertical position whether a command is idle, successful or failed.
+            HStack(spacing: 8) {
+                Text(store.connection).foregroundStyle(store.demo ? .orange : .secondary)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                if let error = store.error {
+                    Text(error).foregroundStyle(.red).help(error)
+                } else if let result = store.lastNavigation {
+                    Text(result).foregroundStyle(.green).help(result)
+                }
+            }
+            .font(.caption)
+            .lineLimit(1)
+            .frame(height: 16)
             if let feed, feed != .agents { EmptyView() }
             else if shownAgents.isEmpty {
                 Text(feed == nil ? "Aucun agent détecté" : "Rien à traiter côté agents").foregroundStyle(.secondary).padding(.vertical, 20)
@@ -191,7 +202,7 @@ private struct AgentRow: View {
                 }
             }
             .accessibilityLabel("Fermer cette conversation : \(agent.title)")
-            .help(store.canClose(agent) ? "Fermer la conversation (clic molette)" : "Fermeture non disponible pour cette conversation")
+            .help(store.canClose(agent) ? "Fermer la conversation (clic molette)" : agent.hasLivePty == false ? "Orca ne signale aucun terminal actif pour cette conversation" : "Fermeture non disponible pour cette conversation")
         }
         .padding(8)
         .background(unread ? Color.orange.opacity(0.13) : Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))

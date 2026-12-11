@@ -242,7 +242,7 @@ import OrcaCore
     /// Capture the clicked identity synchronously; never resolve an array index after a refresh.
     func requestClose(_ agent: Agent) {
         guard !closeBusy, !navigationInProgress, canClose(agent) else { return }
-        guard agents.filter({ $0.id == agent.id }).count == 1 else {
+        guard let current = uniqueCloseTarget(agent.id) else {
             error = "Conversation déplacée ou indisponible — fermeture annulée."
             return
         }
@@ -251,7 +251,7 @@ import OrcaCore
         if confirmConversationClose {
             closeRequest = agent
         } else {
-            startClose(agent)
+            startClose(current)
         }
     }
 
@@ -260,14 +260,20 @@ import OrcaCore
     func confirmClose(suppress: Bool) {
         guard let agent = closeRequest else { return }
         closeRequest = nil
-        guard agents.filter({ $0.id == agent.id }).count == 1 else {
+        guard let current = uniqueCloseTarget(agent.id) else {
             error = "Conversation déplacée ou indisponible — fermeture annulée."
             return
         }
         if ConversationClosure.shouldRemember(confirmed: true, suppress: suppress) {
             confirmConversationClose = false
         }
-        startClose(agent)
+        startClose(current)
+    }
+
+    private func uniqueCloseTarget(_ id: String) -> Agent? {
+        let matches = agents.filter { $0.id == id }
+        guard matches.count == 1, let target = matches.first, canClose(target) else { return nil }
+        return target
     }
 
     private func startClose(_ agent: Agent) {

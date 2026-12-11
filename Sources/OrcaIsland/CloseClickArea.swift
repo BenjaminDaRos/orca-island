@@ -92,7 +92,7 @@ struct CloseViewport: NSViewRepresentable {
         if event.type == .leftMouseDown || event.type == .otherMouseDown {
             pressedWindow = event.window
             // Swallow only close-control presses; ordinary left clicks remain SwiftUI actions.
-            return press.begin(kind: kind, candidates: targets) ? nil : event
+            return press.begin(kind: kind, candidates: targets, allowTarget: event.clickCount <= 1) ? nil : event
         }
         let sameWindow = pressedWindow === event.window
         let result = press.end(kind: kind, candidates: sameWindow ? targets : [])

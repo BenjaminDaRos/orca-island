@@ -3,7 +3,7 @@ import Foundation
 /// Only the exact local terminal pane may be closed; never fall back to a worktree or a whole tab.
 public enum ConversationClosure {
     public static func isSupported(_ agent: Agent) -> Bool {
-        agent.session?.isEmpty == false && !agent.isChat && agent.pane.contains(":")
+        agent.session?.isEmpty == false && !agent.isChat && agent.pane.contains(":") && agent.hasLivePty != false
     }
 
     public static func terminal(for agent: Agent, places: Places, terminals: Terminals) -> Terminal? {
@@ -62,10 +62,10 @@ public struct ClosePointer {
     public init() {}
     public var isCapturing: Bool { capturedKind != nil }
 
-    public mutating func begin(kind: Kind, candidates: [Target]) -> Bool {
+    public mutating func begin(kind: Kind, candidates: [Target], allowTarget: Bool = true) -> Bool {
         guard !candidates.isEmpty else { pending = nil; capturedKind = nil; return false }
         capturedKind = kind
-        pending = candidates.count == 1 && candidates[0].kind == kind ? candidates[0] : nil
+        pending = allowTarget && candidates.count == 1 && candidates[0].kind == kind ? candidates[0] : nil
         return true
     }
 
