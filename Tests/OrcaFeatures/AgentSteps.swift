@@ -48,7 +48,7 @@ func registerAgentSteps(_ s: Steps) {
 
 func registerFocusSteps(_ s: Steps) {
     s.on(#"the agents feed shows (\d+) notified agents?"#) { w, g in
-        try check(w.agents.filter { $0.isNotified(unread: UnreadEvents.contains($0, in: w.unreadEvents)) }.count, Int(g[0])!, "notified agents")
+        try check(w.agents.filter(\.waitsForMe).count, Int(g[0])!, "notified agents")
     }
     s.on(#"the island counts (\d+) unread conversations?"#) { w, g in
         try check(UnreadEvents.count(in: w.agents, unread: w.unreadEvents), Int(g[0])!, "unread count")

@@ -69,6 +69,8 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public let hasLivePty: Bool?
     /// What a notification is about: someone is asked something, it failed, or an event is still unread.
     public func isNotified(unread: Bool) -> Bool { state.needsPerson || state == .error || unread }
+    /// What the agents tab lists: someone is asked something or it failed. A finished conversation, read or not, is not waiting for me.
+    public var waitsForMe: Bool { state.needsPerson || state == .error }
     public var id: String { "\(session ?? "-")/\(workspaceID)/\(pane)" }
     public var eventID: String { "\(id)/\(state.rawValue)/\(since.timeIntervalSince1970)" }
     public var isChat: Bool { pane.hasPrefix("structured-agent-session-") }

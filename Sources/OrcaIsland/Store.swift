@@ -72,7 +72,7 @@ import OrcaCore
 
     @Published var keyboard = Keyboard(feed: .agents)
     @Published var keyboardActive = false
-    var pendingAgents: [Agent] { agents.filter { $0.isNotified(unread: isUnread($0)) } }
+    var pendingAgents: [Agent] { agents.filter(\.waitsForMe) }
 
     /// Agents notified, in the order the list shows them: what the arrow keys walk through in the agents feed.
     var notifiedAgents: [Agent] {
