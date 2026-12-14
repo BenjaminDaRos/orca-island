@@ -118,6 +118,8 @@ public struct Row: Decodable, Sendable {
     let agentWait: Wait?
     let restoredUnconfirmed: Bool?
     let hasLivePty: Bool?
+    let subagents: [Subagent]?
+    struct Subagent: Decodable, Sendable { let state: String? }
     struct Outcome: Decodable, Sendable { let outcome: String? }
     struct Activity: Decodable, Sendable { let status, title: String?; let unread: Bool? }
     struct Program: Decodable, Sendable { let state, kind, message: String? }
@@ -133,7 +135,8 @@ public struct Row: Decodable, Sendable {
             if agentWait?.source == "hook", agentWait?.reason == "agent-approval-prompt" { return .needsApproval }
             return .attention
         }
-        if state == "working" { return .working }
+        // A sub-agent at work means its agent is at work, even when Orca already reports the main turn as done.
+        if state == "working" || subagents?.contains(where: { $0.state == "working" }) == true { return .working }
         if state == "done" {
             if mainAgent?.outcome == "failure" || activity?.status == "failed" { return .error }
             // A Claude Code agent that ends its turn with a question is `done` in Orca: the unread flag is the only signal.

@@ -29,3 +29,17 @@ Feature: Agents in the island
     When Orca Island reads the inventory
     Then the island lists 3 agents
     And the agent "B" is "Needs Attention"
+
+  Scenario: A sub-agent at work makes its agent count as working
+    Given a claude agent "Lead" is done
+    And its outcome is success
+    And it has a working subagent
+    When Orca Island reads the inventory
+    Then the agent "Lead" is "Working"
+
+  Scenario: A finished sub-agent changes nothing
+    Given a claude agent "Lead" is done
+    And its outcome is success
+    And it has a finished subagent
+    When Orca Island reads the inventory
+    Then the agent "Lead" is "Completed"

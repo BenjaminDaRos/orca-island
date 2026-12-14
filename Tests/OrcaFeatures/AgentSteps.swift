@@ -23,6 +23,8 @@ func registerAgentSteps(_ s: Steps) {
         w.agentRows.append(["paneKey": "tab:\(w.agentRows.count)", "agentType": g[0], "conversationName": g[1], "state": g[2], "stateStartedAt": 1000])
     }
     s.on(#"its last activity is (\d+)"#) { w, g in w.agentRows[w.agentRows.count - 1]["updatedAt"] = Int(g[0])! }
+    s.on(#"it has a working subagent"#) { w, _ in w.agentRows[w.agentRows.count - 1]["subagents"] = [["id": "sub", "state": "working"]] }
+    s.on(#"it has a finished subagent"#) { w, _ in w.agentRows[w.agentRows.count - 1]["subagents"] = [["id": "sub", "state": "done"]] }
     s.on(#"it is unread"#) { w, _ in w.agentRows[w.agentRows.count - 1]["activity"] = ["unread": true] }
     s.on(#"Orca marks "(.*)" as (read|unread)"#) { w, g in
         guard let index = w.agentRows.firstIndex(where: { $0["conversationName"] as? String == g[0] }) else {
