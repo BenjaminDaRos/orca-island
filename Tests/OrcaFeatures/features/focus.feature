@@ -8,12 +8,13 @@ Feature: A chip opens only what was notified
     When Orca Island reads the inventory
     Then the agents feed shows 2 notified agents
 
-  Scenario: A finished agent I have not read is notified
+  Scenario: A finished agent I have not read is counted unread but not listed as waiting
     Given a claude agent "Done" is done
     And its outcome is success
     And it is unread
     When Orca Island reads the inventory
-    Then the agents feed shows 1 notified agent
+    Then the island counts 1 unread conversation
+    And the agents feed shows 0 notified agents
 
   Scenario: A finished agent I have read is not notified
     Given a claude agent "Done" is done
@@ -30,12 +31,12 @@ Feature: A chip opens only what was notified
     And it is unread
     When Orca Island reads the inventory
     Then the island counts 2 unread conversations
-    And the agents feed shows 2 notified agents
+    And the agents feed shows 0 notified agents
     And the island counts 0 ordinary conversations
     When Orca marks "Report A" as read
     And Orca Island reads the inventory
     Then the island counts 1 unread conversation
-    And the agents feed shows 1 notified agent
+    And the agents feed shows 0 notified agents
     And the island counts 1 ordinary conversation
     When Orca marks "Report B" as read
     And Orca Island reads the inventory
@@ -45,7 +46,7 @@ Feature: A chip opens only what was notified
     When Orca marks "Report A" as unread
     And Orca Island reads the inventory
     Then the island counts 1 unread conversation
-    And the agents feed shows 1 notified agent
+    And the agents feed shows 0 notified agents
 
   Scenario: Reading a pending approval does not resolve it
     Given a codex agent "Approval" is blocked
